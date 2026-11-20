@@ -1,0 +1,141 @@
+{
+  "$comment": "See docs/CUSTOMIZING.md. Paths are relative to this folder. Save and Little Guy reloads.",
+  "name": "Little Guy",
+  "size": {
+    "width": 96,
+    "height": 96
+  },
+  "pointer": {
+    "x": 0.945,
+    "y": 0.18
+  },
+  "pixelArt": false,
+  "flipForLeft": true,
+  "animations": {
+    "idle": {
+      "frames": [
+        {
+          "file": "idle-1.svg",
+          "ms": 2400
+        },
+        {
+          "file": "idle-blink.svg",
+          "ms": 130
+        },
+        {
+          "file": "idle-1.svg",
+          "ms": 1700
+        },
+        {
+          "file": "idle-look.svg",
+          "ms": 900
+        }
+      ]
+    },
+    "walk": {
+      "frames": [
+        "walk-1.svg",
+        "walk-1.svg",
+        "walk-1.svg",
+        "walk-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "walk-3.svg",
+        "walk-3.svg",
+        "walk-3.svg",
+        "walk-4.svg",
+        "walk-4.svg",
+        "walk-4.svg"
+      ],
+      "fps": 10
+    },
+    "point": {
+      "frames": [
+        "point-1.svg",
+        "point-2.svg"
+      ],
+      "fps": 2.5,
+      "motion": "bob"
+    },
+    "think": {
+      "frames": [
+        "think-1.svg",
+        "think-2.svg",
+        "think-3.svg"
+      ],
+      "fps": 3
+    },
+    "talk": {
+      "frames": [
+        "talk-1.svg",
+        "talk-2.svg"
+      ],
+      "fps": 7
+    },
+    "happy": {
+      "frames": [
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-1.svg",
+        "happy-2.svg",
+        "happy-2.svg",
+        "happy-2.svg"
+      ],
+      "fps": 4,
+      "motion": "none"
+    },
+    "confused": {
+      "frames": [
+        "confused-1.svg",
+        "confused-2.svg"
+      ],
+      "fps": 2
+    },
+    "drag": {
+      "frames": [
+        "drag-1.svg",
+        "drag-2.svg"
+      ],
+      "fps": 5
+    },
+    "sleep": {
+      "frames": [
+        "sleep-1.svg",
+        "sleep-2.svg"
+      ],
+      "fps": 0.8
+    },
+    "wave": {
+      "frames": [
+        "wave-1.svg",
+        "wave-1.svg",
+        "wave-1.svg",
+        "wave-1.svg",
+        "wave-1.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+      
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-2.svg",
+        "wave-3.svg",
+        "wave-3.svg",
+        "wave-3.svg",
+        "wave-3.svg",
+        "wave-3.svg",
+        "wave-3.svg"
+      ],
+      "fps": 6,
+      "loop": false,
+      "then": "idle"
+    }
+  }
+}

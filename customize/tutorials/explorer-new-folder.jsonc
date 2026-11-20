@@ -1,0 +1,29 @@
+// A LIVE tutorial: Little Guy finds each control through accessibility.
+// File Explorer exposes its buttons well, so this is the reliable demo path.
+// Test it without the app: `python agent/cli.py --tutorial explorer-new-folder`
+{
+  "id": "explorer-new-folder",
+  "title": "Make a new folder (File Explorer)",
+  "app": "explorer.exe",
+  "steps": [
+    {
+      "say": "Let's make a new folder! Open File Explorer to the place you want it, then press Next."
+    },
+    {
+      "say": "Click New. It opens a little menu of things you can create.",
+      "find": "New",
+      "role": "SplitButton",
+      // If the live lookup fails during a demo, point here instead:
+      // x/y are fractions of the app window (0 = left/top, 1 = right/bottom).
+      "fallback": { "at": { "x": 0.04, "y": 0.11 } }
+    },
+    {
+      "say": "Now pick Folder.",
+      "find": "Folder",
+      "role": "MenuItem"
+    },
+    {
+      "say": "Type a name for it and press Enter. That's it!"
+    }
+  ]
+}

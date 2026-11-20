@@ -1,0 +1,12 @@
+node_modules/
+desktop/out/
+desktop/dist/
+agent/.venv/
+agent/.env
+agent/.chatgpt/
+__pycache__/
+.pytest_cache/
+logs/
+*.log
+.DS_Store
+Thumbs.db

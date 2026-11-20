@@ -1,0 +1,38 @@
+// A SCRIPTED template for apps that hide their buttons from accessibility
+// (Figma's canvas, Blender). Each step points at a fixed spot in the window.
+//
+// How to fill in the numbers:
+//   1. Open the app full screen.
+//   2. Ask Little Guy "point at my cursor" (right-click him > Point at my cursor)
+//      with your mouse over the control; he shows the physical pixel position.
+//   3. Convert to fractions of the window: x = (px - windowLeft) / windowWidth.
+//      Or use "screen": { "x": px, "y": px } for absolute pixels.
+//
+// "find" is still tried first unless agent.tutorialMode is "scripted", so
+// with an API key the vision fallback gets a chance before the fixed spot.
+{
+  "id": "figma-frame",
+  "title": "Draw a frame (Figma, scripted)",
+  "app": "Figma.exe",
+  "steps": [
+    {
+      "say": "We're going to draw a frame, which is Figma's version of an artboard."
+    },
+    {
+      "say": "Click the Frame tool in the toolbar. (Shortcut: F)",
+      "find": "Frame tool",
+      "at": { "x": 0.03, "y": 0.06 },
+      "size": { "width": 36, "height": 36 }
+    },
+    {
+      "say": "Now drag on the canvas to draw your frame.",
+      "at": { "x": 0.5, "y": 0.5 },
+      "size": { "width": 160, "height": 120 }
+    },
+    {
+      "say": "Pick a preset size on the right if you want a phone or desktop frame.",
+      "at": { "x": 0.92, "y": 0.3 },
+      "size": { "width": 200, "height": 60 }
+    }
+  ]
+}

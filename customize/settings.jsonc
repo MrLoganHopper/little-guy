@@ -1,0 +1,125 @@
+// ============================================================================
+//  Little Guy settings. Save this file and he updates instantly, no restart.
+//  Anything you delete falls back to a default, so experiment freely.
+//  If you make a typo, Little Guy tells you the line number in his bubble.
+// ============================================================================
+{
+  // ---- Which pet, and how big --------------------------------------------
+  "pet": {
+    "name": "little-guy",          // folder name inside customize/pets/
+    "scale": 1,                    // 1 = size from pet.json, 1.5 = 50% bigger
+    "startPosition": "bottom-right" // "bottom-right" | "bottom-left" | "center"
+  },
+
+  // ---- How he moves and behaves --------------------------------------------
+  "behavior": {
+    "movement": "walk",            // "walk" | "fly" (arcs through the air) | "teleport" (poof!)
+    "walkSpeed": 900,              // pixels per second
+    "flySpeed": 1400,
+    "maxTravelMs": 1400,           // long trips are sped up so they never take longer than this
+    "wander": true,                // stroll around a little when idle
+    "wanderEveryMs": [12000, 30000], // random wait between strolls [min, max]
+    "gravity": true,               // fall to the bottom of the screen when you drop him
+    "sleepAfterMs": 180000,        // nap after 3 minutes alone (0 = never)
+    "goHomeAfterMs": 1500,         // when his bubble closes, wait this long, then walk back home
+    "autoAdvance": true,           // in lessons, clicking the highlighted control goes to the next step
+    "autoAdvanceDelayMs": 900      // pause after your click so menus can open before the next step
+  },
+
+  // ---- Speech bubble --------------------------------------------------------
+  "bubble": {
+    "autoHideMs": 6000,            // messages disappear after this (pointing stays 2x longer)
+    "maxWidth": 280,
+    "answerMaxWidth": 400,         // assistant answers get a wider, scrollable bubble
+    "typewriter": true,            // type text out letter by letter
+    "typewriterCharsPerSecond": 60
+  },
+
+  // ---- Box drawn around the thing he points at ------------------------------
+  "highlight": {
+    "enabled": true,
+    "padding": 6,
+    "style": "pulse"               // "pulse" | "solid"
+  },
+
+  // ---- Colors and fonts ------------------------------------------------------
+  "theme": {
+    "font": "\"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif",
+    "fontSize": 14,
+    "bubbleBackground": "#FFFDF7",
+    "bubbleText": "#2B2118",
+    "accent": "#FF8A3D",           // buttons, thinking dots
+    "accentText": "#FFFFFF",
+    "highlight": "#FF8A3D",
+    "radius": 16,                  // bubble corner roundness
+    "shadow": true
+  },
+
+  // ---- Personality: what he says. He picks one line at random. --------------
+  "personality": {
+    "greeting": ["What is it now?", "Yes?", "What do you need?", "What?"],
+    "placeholder": "on with it . . . ",
+    "searching": ["brotha...", "damn..."],
+    "thinking": ["ummmm ...", "hold on ...", "uhuh uhuh ...", "lemme see ..."],
+    "looking": ["Looking closely at your screen..."],
+    "found": ["Right here!", "Found it!", "Over here!"],
+    "guess": ["I think it might be this one."],
+    "notFound": ["I couldn't find that one.", "Hmm, I don't see it."],
+    "error": ["Oops, something went wrong."],
+    "done": ["Nice work!", "You did it!"]
+  },
+
+  // ---- Keyboard shortcuts (work from any app) --------------------------------
+  // Format: https://www.electronjs.org/docs/latest/api/accelerator
+  "hotkeys": {
+    "openChat": "Control+Shift+Space",
+    "stop": "Control+Shift+X",
+    "pointAtCursor": "Control+Shift+P"   // DPI test: he should land exactly on your mouse
+  },
+
+  // ---- Overlay window ----------------------------------------------------------
+  "overlay": {
+    // true: Little Guy is invisible to screenshots, so the AI never sees him
+    // covering a button. ALSO hides him from screen recordings and Zoom/Teams
+    // screen share, so set false while recording a demo video.
+    "excludeFromCapture": true
+  },
+
+  // ---- The Python brain -----------------------------------------------------------
+  "agent": {
+    "python": "",                  // leave empty to auto-detect agent/.venv, or give a full path
+    "timeoutMs": 60000,            // gives up if Python is silent this long
+    // Tutorials: "live" finds controls on screen, "scripted" uses fixed spots from the
+    // tutorial file, "live-with-fallback" tries live first (best for demos).
+    "tutorialMode": "live-with-fallback",
+    "matching": {
+      "confidentScore": 0.62,      // above this he points right away without asking the AI
+      "minScore": 0.4              // below this a match is ignored
+    },
+    "ai": {
+      "enabled": true,             // only used if agent/.env has an API key
+      // "auto": your ChatGPT plan if you've signed in (right-click > Connections >
+      // Sign in with ChatGPT), otherwise whichever API key you have.
+      "provider": "auto",          // "auto" | "chatgpt" | "anthropic" | "openai"
+      "anthropicModel": "claude-sonnet-5-5",
+      // OpenAI model names change often; check platform.openai.com/docs/models
+      "openaiModel": "gpt-6.1-terra",
+      "chatgptModel": "",          // empty = the first model your ChatGPT plan offers
+      "vision": true,              // allow screenshots for apps that hide their buttons
+      "maxImageEdge": 1568
+    },
+    // Answering questions with customize/context.md + your connections
+    // (customize/connections.jsonc). Needs an API key.
+    "assistant": {
+      "enabled": true,
+      "maxSteps": 8,               // most tool calls in a row before he gives up
+      "memoryMinutes": 30          // he remembers the conversation until it's quiet this long
+    }
+  },
+
+  // ---- Debugging ---------------------------------------------------------------------
+  "debug": {
+    "showHud": false,              // small status box in the top-left corner
+    "logProtocol": false           // log every message to logs/little-guy.log
+  }
+}

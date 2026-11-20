@@ -1,0 +1,51 @@
+// ============================================================================
+//  Little Guy's connections (MCP servers). Saved changes apply on the next
+//  question. Right-click Little Guy > Connections > Test connections.
+//
+//  Secrets live in agent/.env, never here: write ${NAME} and put
+//  NAME=value in agent/.env. That keeps this file safe to share.
+//
+//  "writes" decides what happens when a tool would send, create, change or
+//  delete something:
+//     "confirm"  Little Guy asks you every time (default, recommended)
+//     "block"    never allowed (read-only connection)
+//     "allow"    no questions asked (only for servers you fully trust)
+//  Reads (get, list, search, fetch...) never ask. If a reading tool asks
+//  anyway, add its name to "readTools" for that server.
+//  "include" / "exclude" filter tools by name, e.g. "exclude": ["*delete*"].
+// ============================================================================
+{
+  "servers": {
+    "brightspace": {
+      "url": "${BRIGHTSPACE_MCP_URL}",
+      // Same private "bot key" your texting bot uses (ChatGPT uses GitHub sign-in instead).
+      "headers": { "Authorization": "Bearer ${BRIGHTSPACE_TOKEN}" },
+      "description": "USC Brightspace: courses, assignments, due dates, grades, files, discussions",
+      "writes": "confirm"
+    },
+
+    "imessage": {
+      "url": "${IMESSAGE_MCP_URL}",
+      "description": "My iMessages: read and search conversations, send texts",
+      "writes": "confirm",
+      // Tools whose names don't say "get/list/search" but only read. Sending still asks.
+      "readTools": ["conversation", "draft_message"]
+    },
+
+    // Gmail, Google Calendar, Slack and Notion through your Composio project's
+    // toolbox (Tool Router). Little Guy creates the session himself from your
+    // API key; no URL needed. He finds the user id your apps are connected
+    // under automatically; set "userId" only if Test connections shows the
+    // wrong one.
+    "apps": {
+      "type": "composio",
+      "apiKey": "${COMPOSIO_API_KEY}",
+      "userId": "",
+      "toolkits": ["gmail", "googlecalendar", "notion", "slack"],
+      "multiAccount": true,   // use every connected account (e.g. both Notion workspaces)
+      "description": "Gmail, Google Calendar, Slack and Notion via Composio",
+      "writes": "confirm",
+      "timeoutSeconds": 60
+    }
+  }
+}
