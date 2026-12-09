@@ -17,15 +17,17 @@ const api: LittleGuyApi = {
   ready: () => ipcRenderer.send('lg:ready'),
   setInteractive: (v) => ipcRenderer.send('lg:interactive', v),
   focus: () => ipcRenderer.send('lg:focus'),
-  ask: (text) => ipcRenderer.send('lg:ask', text),
+  ask: (text, focus) => ipcRenderer.send('lg:ask', text, focus),
   tutorialNext: () => ipcRenderer.send('lg:next'),
   tutorialBack: () => ipcRenderer.send('lg:back'),
+  skipCheck: () => ipcRenderer.send('lg:skipcheck'),
   stop: () => ipcRenderer.send('lg:stop'),
   petMoved: (x, y) => ipcRenderer.send('lg:moved', x, y),
   contextMenu: () => ipcRenderer.send('lg:menu'),
-  confirmReply: (confirmId, approved) => ipcRenderer.send('lg:confirm', confirmId, approved),
+  confirmReply: (confirmId, approved, remember) => ipcRenderer.send('lg:confirm', confirmId, approved, remember === true),
   openLink: (url) => ipcRenderer.send('lg:open', url),
-  resetConversation: () => ipcRenderer.send('lg:reset')
+  resetConversation: () => ipcRenderer.send('lg:reset'),
+  historyList: () => ipcRenderer.invoke('lg:history')
 }
 
 contextBridge.exposeInMainWorld('littleGuy', api)

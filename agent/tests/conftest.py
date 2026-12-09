@@ -17,3 +17,11 @@ def isolated_chatgpt_store(tmp_path, monkeypatch):
 
     monkeypatch.setattr(chatgpt_auth, "STORE", tmp_path / ".chatgpt")
     monkeypatch.setattr(chatgpt_auth, "_models_cache", (0.0, []))
+
+
+@pytest.fixture(autouse=True)
+def isolated_permissions(tmp_path, monkeypatch):
+    """Never read or write the real customize/permissions.jsonc in tests."""
+    from lgagent import app
+
+    monkeypatch.setattr(app, "DEFAULT_PERMISSIONS", tmp_path / "permissions.jsonc")

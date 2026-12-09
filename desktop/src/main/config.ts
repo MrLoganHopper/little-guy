@@ -2,11 +2,12 @@
 // whenever anything in customize/ changes. Save a file -> Little Guy updates.
 
 import { EventEmitter } from 'events'
-import { existsSync, readFileSync, watch, type FSWatcher } from 'fs'
+import { existsSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from 'fs'
 import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser'
 import { join } from 'path'
 import { DEFAULT_SETTINGS, deepMerge, type Settings } from '../shared/settings'
 import { normalizePet, type NormalizedPet, type PetManifest } from '../shared/pet'
+import { applyTextSize, type TextSize } from '../shared/textSize'
 import { log } from './log'
 import { paths } from './paths'
 
@@ -31,6 +32,27 @@ export function readJsonc(file: string): unknown {
     throw new Error(`${printParseErrorCode(e.error)} on line ${lineOf(text, e.offset)}`)
   }
   return value
+}
+
+/**
+ * Right-click > Text size. Edits three numbers in settings.jsonc and keeps its
+ * comments; the file watcher then reloads every overlay. Returns an error
+ * message, or null when it worked.
+ */
+export function setTextSize(size: TextSize): string | null {
+  const file = join(paths.customize, 'settings.jsonc')
+  try {
+    const before = existsSync(file) ? readFileSync(file, 'utf8') : '{}\n'
+    const after = applyTextSize(before, size)
+    const tmp = `${file}.tmp`
+    writeFileSync(tmp, after, 'utf8')
+    renameSync(tmp, file)
+    log('config', `text size -> ${size}`)
+    return null
+  } catch (err) {
+    log('config', 'text size change failed:', (err as Error).message)
+    return `I couldn't change the text size (${(err as Error).message}). Change theme.fontSize in settings.jsonc instead.`
+  }
 }
 
 export class ConfigStore extends EventEmitter {
@@ -99,6 +121,8 @@ export class ConfigStore extends EventEmitter {
     try {
       this.watcher = watch(paths.customize, { recursive: true }, (_event, filename) => {
         if (filename && /(^|[\\/])\./.test(filename)) return // ignore editor temp files
+        // Python manages these itself; reloading every overlay for them would be wasted work.
+        if (filename && /permissions\.jsonc(\.tmp)?$/.test(filename)) return
         if (this.timer) clearTimeout(this.timer)
         this.timer = setTimeout(() => {
           log('config', `change detected (${filename ?? '?'}), reloading`)

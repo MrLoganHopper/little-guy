@@ -141,6 +141,14 @@ right-click > Tutorials menu as soon as you save it.
 - `agent.tutorialMode` in settings: `live`, `scripted` (always use `at` /
   `screen` when present), or `live-with-fallback` (default).
 - Test from a terminal: `python agent\cli.py --tutorial word-bold`.
+- `check` (optional) makes Little Guy confirm a step worked before moving on:
+  `"check": { "expect": "The Bold button is on", "visible": "Bold" }`.
+  `visible` is a control label that appears once the step is done (checked
+  with accessibility, fast and free); `expect` describes the finished screen
+  (checked with a screenshot when vision is on). If a check fails he says what
+  still looks wrong and points again; **Skip check** always moves on. Add
+  checks to steps that open menus or change settings, not to steps that only
+  explain. AI-planned lessons add them on their own.
 
 **Finding coordinates for scripted steps:** hover the control, press
 Ctrl+Shift+P; Little Guy shows the cursor's physical pixel position. Convert
@@ -150,10 +158,35 @@ to a window fraction, or use it directly with `screen`.
 
 ## 3. Look and feel of the UI
 
-Colors, font and radius come from `theme` in settings. For anything beyond
+Colors, font and radius come from `theme` in settings. The accent (buttons,
+highlight, thinking dots, drawings) defaults to Little Guy's outline blue,
+`#002BFF`; keep `accentText` readable on it (4.5:1 contrast or more).
+**Text size:** right-click > Customize > Text size switches between Small (14
+px), Medium (16 px, the default) and Large (18 px); it edits `theme.fontSize`
+and the bubble widths in settings.jsonc and keeps your comments.
+
+**Day summaries:** `agent.assistant.summaryItemsPerSource` (default 3) is how
+many items each source (Calendar, Messages, Email...) shows before "+N more".
+Lines like `Calendar:` show as bold headers in the bubble.
+
+**History:** the chat bubble's History button lists your questions from the
+last 7 days (saved in `logs/history.jsonl`, never committed). Right-click >
+Testing > Clear chat history deletes it.
+
+For anything beyond
 that, edit `desktop/src/renderer/src/styles.css` while `npm run dev` runs; CSS
 changes appear instantly. The bubble markup is in
 `desktop/src/renderer/src/components/Bubble.tsx`.
+
+### Drawings
+
+The `"draw"` section of settings.jsonc controls how he draws:
+`strokeMs` (how long one stroke takes), `beatPauseMs` (pause between beats),
+`msPerChar` (narration typing speed), `roughness` (0 = ruler-straight, 3 =
+very sketchy), `strokeWidth`, `font` (handwriting font), `colors` (the five
+inks), `boardWidth` (largest whiteboard card) and `sketchColor` (your circle
+in "circle to ask"). The drawing code is in `desktop/src/renderer/src/draw/`;
+`build.ts` decides what each mark looks like.
 
 ## 4. Personality
 

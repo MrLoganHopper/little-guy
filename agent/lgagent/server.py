@@ -16,6 +16,20 @@ Handler = Callable[[dict[str, Any], "RequestContext"], dict[str, Any]]
 Notification = Callable[[dict[str, Any]], None]
 
 
+class Approval:
+    """The user's answer to a confirm question. Truthy only when they allowed it."""
+
+    def __init__(self, approved: bool = False, remember: bool = False) -> None:
+        self.approved = approved
+        self.remember = approved and remember  # "Always allow"
+
+    def __bool__(self) -> bool:
+        return self.approved
+
+    def __repr__(self) -> str:
+        return f"Approval(approved={self.approved}, remember={self.remember})"
+
+
 class RequestContext:
     """Passed to every handler. Lets it report status and notice cancellation."""
 
@@ -45,28 +59,29 @@ class RequestContext:
             if not self._finished:
                 self._send(msg)
 
-    def confirm(self, text: str, timeout: float = 180.0, **details: Any) -> bool:
+    def confirm(self, text: str, timeout: float = 180.0, **details: Any) -> Approval:
         """Ask the user to approve something. Blocks until they answer.
 
-        Returns False if they decline, don't answer in time, or the request
-        is cancelled. Never assume yes.
+        Returns a falsy Approval if they decline, don't answer in time, or the
+        request is cancelled. Never assume yes. `.remember` is True when they
+        chose "Always allow".
         """
         if self._confirms is None:
-            return False
+            return Approval()
         self.check()
         confirm_id, waiter = self._confirms.open()
         with self._lock:
             if self._finished:
-                return False
+                return Approval()
             self._send({"id": self.id, "type": "confirm", "confirmId": confirm_id, "text": text, **details})
         deadline = time.monotonic() + timeout
         try:
             while time.monotonic() < deadline:
                 if waiter.event.wait(0.2):
-                    return bool(waiter.approved)
+                    return Approval(bool(waiter.approved), bool(waiter.remember))
                 if self._cancel.is_set():
                     raise Cancelled()
-            return False
+            return Approval()
         finally:
             self._confirms.close(confirm_id)
 
@@ -94,6 +109,7 @@ class _Waiter:
     def __init__(self) -> None:
         self.event = threading.Event()
         self.approved = False
+        self.remember = False
 
 
 class ConfirmRegistry:
@@ -111,11 +127,12 @@ class ConfirmRegistry:
             self._pending[cid] = waiter
             return cid, waiter
 
-    def answer(self, confirm_id: str, approved: bool) -> None:
+    def answer(self, confirm_id: str, approved: bool, remember: bool = False) -> None:
         with self._lock:
             waiter = self._pending.get(confirm_id)
         if waiter:
             waiter.approved = approved is True
+            waiter.remember = remember is True
             waiter.event.set()
 
     def close(self, confirm_id: str) -> None:
@@ -162,7 +179,8 @@ class Server:
             self.cancel(str(msg.get("target", "")))
             return
         if mtype == "confirm.reply":
-            self.confirms.answer(str(msg.get("confirmId", "")), msg.get("approved") is True)
+            self.confirms.answer(str(msg.get("confirmId", "")), msg.get("approved") is True,
+                                 msg.get("remember") is True)
             return
         if mtype in self.notifications:
             try:

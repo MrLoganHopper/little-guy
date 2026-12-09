@@ -34,6 +34,14 @@ if not exist "desktop\node_modules\electron\path.txt" (
   goto :end
 )
 
+REM New features can add packages. Install them if any are missing.
+if not exist "desktop\node_modules\roughjs\package.json" (
+  echo Installing new parts ^(one time^)...
+  pushd desktop
+  call npm install
+  popd
+)
+
 cd desktop
 echo Starting Little Guy... ^(keep this window open; closing it quits him^)
 call npm run dev

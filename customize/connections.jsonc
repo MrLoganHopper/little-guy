@@ -17,6 +17,7 @@
 {
   "servers": {
     "brightspace": {
+      "enabled": false,   // turned off for now; delete this line (or set true) to turn it back on
       "url": "${BRIGHTSPACE_MCP_URL}",
       // Same private "bot key" your texting bot uses (ChatGPT uses GitHub sign-in instead).
       "headers": { "Authorization": "Bearer ${BRIGHTSPACE_TOKEN}" },
@@ -25,6 +26,7 @@
     },
 
     "imessage": {
+      "enabled": false,   // turned off for now; delete this line (or set true) to turn it back on
       "url": "${IMESSAGE_MCP_URL}",
       "description": "My iMessages: read and search conversations, send texts",
       "writes": "confirm",

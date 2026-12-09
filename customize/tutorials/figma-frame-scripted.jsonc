@@ -22,12 +22,14 @@
       "say": "Click the Frame tool in the toolbar. (Shortcut: F)",
       "find": "Frame tool",
       "at": { "x": 0.03, "y": 0.06 },
-      "size": { "width": 36, "height": 36 }
+      "size": { "width": 36, "height": 36 },
+      "check": { "expect": "The Frame tool is selected (highlighted) in the toolbar" }
     },
     {
       "say": "Now drag on the canvas to draw your frame.",
       "at": { "x": 0.5, "y": 0.5 },
-      "size": { "width": 160, "height": 120 }
+      "size": { "width": 160, "height": 120 },
+      "check": { "expect": "A new frame is on the canvas and selected" }
     },
     {
       "say": "Pick a preset size on the right if you want a phone or desktop frame.",

@@ -93,6 +93,17 @@ The biggest unknown. Nothing else matters if pointing is off.
 - [ ] Try a write ("text X ..."): confirm the Allow bubble shows exactly what will be sent
 - [ ] Decide per server: keep `"writes": "confirm"` or make some `"block"`
 
+## Drawing (circles, whiteboard, circle to ask)
+
+- [ ] Ask "what do these buttons do?" in File Explorer: circles land exactly on the buttons at 100%, 125% and 150% scaling
+- [ ] Ask "explain how git works": the whiteboard card is readable and doesn't cover the bubble
+- [ ] Ctrl+Shift+D, circle part of an app, ask "what's this?": the answer is about what you circled
+- [ ] Try it in an app that hides its buttons (Figma, a game): vision should still help
+- [ ] Drag him mid-drawing: drawing and narration keep going; Skip, Replay, Got it, X all behave
+- [ ] Second monitor: marks appear on the monitor the app is on
+- [ ] Tune `"draw"` in settings.jsonc (speed, roughness, colors) until it feels right
+- [ ] Note any drawing that's wrong or slow (the log shows `draw_on_screen: N marks, dropped [...]`)
+
 ## Later (after the class)
 
 - [ ] Clarifying question when two matches tie ("the Export in File or in the toolbar?")

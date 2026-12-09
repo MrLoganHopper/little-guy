@@ -29,8 +29,8 @@
   // ---- Speech bubble --------------------------------------------------------
   "bubble": {
     "autoHideMs": 6000,            // messages disappear after this (pointing stays 2x longer)
-    "maxWidth": 280,
-    "answerMaxWidth": 400,         // assistant answers get a wider, scrollable bubble
+    "maxWidth": 320,
+    "answerMaxWidth": 460,         // assistant answers get a wider, scrollable bubble
     "typewriter": true,            // type text out letter by letter
     "typewriterCharsPerSecond": 60
   },
@@ -45,12 +45,12 @@
   // ---- Colors and fonts ------------------------------------------------------
   "theme": {
     "font": "\"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif",
-    "fontSize": 14,
+    "fontSize": 16,                 // right-click > Text size switches 14 / 16 / 18
     "bubbleBackground": "#FFFDF7",
     "bubbleText": "#2B2118",
-    "accent": "#FF8A3D",           // buttons, thinking dots
+    "accent": "#002BFF",           // buttons, thinking dots (matches Little Guy's outline)
     "accentText": "#FFFFFF",
-    "highlight": "#FF8A3D",
+    "highlight": "#002BFF",
     "radius": 16,                  // bubble corner roundness
     "shadow": true
   },
@@ -74,7 +74,22 @@
   "hotkeys": {
     "openChat": "Control+Shift+Space",
     "stop": "Control+Shift+X",
-    "pointAtCursor": "Control+Shift+P"   // DPI test: he should land exactly on your mouse
+    "pointAtCursor": "Control+Shift+P",  // DPI test: he should land exactly on your mouse
+    "circleToAsk": "Control+Shift+D"     // draw around something on screen, then ask about it
+  },
+
+  // ---- Drawing: circles and arrows on your screen, whiteboard diagrams -------
+  "draw": {
+    "enabled": true,               // false: he explains in words only
+    "strokeMs": 550,               // how long one pen stroke takes to draw
+    "beatPauseMs": 900,            // pause between steps of an explanation
+    "msPerChar": 38,               // narration typing speed while drawing
+    "roughness": 1.4,              // 0 = ruler-straight, 3 = very sketchy
+    "strokeWidth": 3,
+    "font": "\"Segoe Print\", \"Comic Sans MS\", cursive",
+    "colors": { "accent": "#002BFF", "red": "#E5484D", "blue": "#3E7BFA", "green": "#2FA36B", "yellow": "#FFD84D" },
+    "boardWidth": 720,             // largest the whiteboard card gets, in pixels
+    "sketchColor": "#002BFF"       // your pen color for "circle to ask"
   },
 
   // ---- Overlay window ----------------------------------------------------------
@@ -82,7 +97,7 @@
     // true: Little Guy is invisible to screenshots, so the AI never sees him
     // covering a button. ALSO hides him from screen recordings and Zoom/Teams
     // screen share, so set false while recording a demo video.
-    "excludeFromCapture": true
+    "excludeFromCapture": false
   },
 
   // ---- The Python brain -----------------------------------------------------------
@@ -113,7 +128,8 @@
     "assistant": {
       "enabled": true,
       "maxSteps": 8,               // most tool calls in a row before he gives up
-      "memoryMinutes": 30          // he remembers the conversation until it's quiet this long
+      "memoryMinutes": 30,         // he remembers the conversation until it's quiet this long
+      "summaryItemsPerSource": 3   // day summaries: items per source (Calendar, Messages...) before "+N more"
     }
   },
 

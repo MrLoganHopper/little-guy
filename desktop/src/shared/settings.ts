@@ -1,6 +1,8 @@
 // The shape of customize/settings.jsonc and its defaults.
 // Anything missing from your settings file falls back to these values.
 
+import type { Ink } from './drawing'
+
 export type MovementStyle = 'walk' | 'fly' | 'teleport'
 
 export interface Settings {
@@ -57,10 +59,23 @@ export interface Settings {
     error: string[]
     done: string[]
   }
+  draw: {
+    enabled: boolean
+    strokeMs: number
+    beatPauseMs: number
+    msPerChar: number
+    font: string
+    roughness: number
+    strokeWidth: number
+    colors: Record<Ink, string>
+    boardWidth: number
+    sketchColor: string
+  }
   hotkeys: {
     openChat: string
     stop: string
     pointAtCursor: string
+    circleToAsk: string
   }
   overlay: {
     excludeFromCapture: boolean
@@ -79,7 +94,7 @@ export interface Settings {
       vision: boolean
       maxImageEdge: number
     }
-    assistant: { enabled: boolean; maxSteps: number; memoryMinutes: number }
+    assistant: { enabled: boolean; maxSteps: number; memoryMinutes: number; summaryItemsPerSource: number }
   }
   debug: {
     showHud: boolean
@@ -102,16 +117,16 @@ export const DEFAULT_SETTINGS: Settings = {
     autoAdvance: true,
     autoAdvanceDelayMs: 900
   },
-  bubble: { autoHideMs: 6000, maxWidth: 280, answerMaxWidth: 400, typewriter: true, typewriterCharsPerSecond: 60 },
+  bubble: { autoHideMs: 6000, maxWidth: 320, answerMaxWidth: 460, typewriter: true, typewriterCharsPerSecond: 60 },
   highlight: { enabled: true, padding: 6, style: 'pulse' },
   theme: {
     font: '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif',
-    fontSize: 14,
+    fontSize: 16,
     bubbleBackground: '#FFFDF7',
     bubbleText: '#2B2118',
-    accent: '#FF8A3D',
+    accent: '#002BFF', // Little Guy's outline blue
     accentText: '#FFFFFF',
-    highlight: '#FF8A3D',
+    highlight: '#002BFF',
     radius: 16,
     shadow: true
   },
@@ -127,10 +142,23 @@ export const DEFAULT_SETTINGS: Settings = {
     error: ['Oops, something went wrong.'],
     done: ['Nice work!', 'You did it!']
   },
+  draw: {
+    enabled: true,
+    strokeMs: 550,
+    beatPauseMs: 900,
+    msPerChar: 38,
+    font: '"Segoe Print", "Comic Sans MS", "Chalkboard SE", cursive',
+    roughness: 1.4,
+    strokeWidth: 3,
+    colors: { accent: '#002BFF', red: '#E5484D', blue: '#3E7BFA', green: '#2FA36B', yellow: '#FFD84D' },
+    boardWidth: 720,
+    sketchColor: '#002BFF'
+  },
   hotkeys: {
     openChat: 'Control+Shift+Space',
     stop: 'Control+Shift+X',
-    pointAtCursor: 'Control+Shift+P'
+    pointAtCursor: 'Control+Shift+P',
+    circleToAsk: 'Control+Shift+D'
   },
   overlay: { excludeFromCapture: true },
   agent: {
@@ -147,7 +175,7 @@ export const DEFAULT_SETTINGS: Settings = {
       vision: true,
       maxImageEdge: 1568
     },
-    assistant: { enabled: true, maxSteps: 8, memoryMinutes: 30 }
+    assistant: { enabled: true, maxSteps: 8, memoryMinutes: 30, summaryItemsPerSource: 3 }
   },
   debug: { showHud: false, logProtocol: false }
 }

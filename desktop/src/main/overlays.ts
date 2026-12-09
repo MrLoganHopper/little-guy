@@ -160,6 +160,14 @@ export class OverlayManager {
     this.toPet({ kind: 'show', entrance: 'poof' })
   }
 
+  /** Circle to ask: the pet hops to the monitor under your mouse and hands you a pen. */
+  sketchAtCursor(): void {
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    this.movePetTo(display.id)
+    this.focusPet()
+    this.toPet({ kind: 'sketch' })
+  }
+
   hud(info: HudInfo): void {
     for (const o of this.overlays.values()) if (o.ready) o.win.webContents.send('lg:hud', info)
   }

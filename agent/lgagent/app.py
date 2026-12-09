@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,15 +17,18 @@ from . import chatgpt_auth
 from .ai import AIClient, load_dotenv
 from .assistant import Assistant, looks_like_guide
 from .connections import ConnectionManager
+from .drawing import focus_elements, parse_focus
 from .errors import AgentError
 from .locator import Found, Locator
+from .permissions import PermissionStore
 from .platform import PlatformAdapter, Rect, get_adapter
 from .server import RequestContext, Server
 from .settings import Settings
-from .tutorials import Step, Tutorial, TutorialLibrary, TutorialSession, scripted_rect
+from .tutorials import Step, Tutorial, TutorialLibrary, TutorialSession, parse_check, scripted_rect
 
 AGENT_DIR = Path(__file__).resolve().parent.parent
 ROOT = AGENT_DIR.parent
+DEFAULT_PERMISSIONS = ROOT / "customize" / "permissions.jsonc"
 
 
 class Agent:
@@ -36,7 +40,8 @@ class Agent:
         self.tutorials = TutorialLibrary()
         self.session: TutorialSession | None = None
         self.connections = ConnectionManager()
-        self.assistant = Assistant(self.settings, self.locator, self.connections, self.adapter)
+        self.permissions = PermissionStore(DEFAULT_PERMISSIONS)
+        self.assistant = Assistant(self.settings, self.locator, self.connections, self.adapter, self.permissions)
         self.assistant.context_path = ROOT / "customize" / "context.md"
         self.assistant.lesson_starter = self.start_lesson
 
@@ -51,10 +56,13 @@ class Agent:
             "tutorial.back": self.tutorial_back,
             "tutorial.repeat": self.tutorial_repeat,
             "tutorial.stop": self.tutorial_stop,
+            "tutorial.verify": self.tutorial_verify,
             "debug.cursor": self.debug_cursor,
             "debug.elements": self.debug_elements,
             "connections.status": self.connections_status,
             "conversation.reset": self.conversation_reset,
+            "permissions.list": self.permissions_list,
+            "permissions.revoke": self.permissions_revoke,
             "watch.click": self.watch_click,
             "chatgpt.signin": self.chatgpt_signin,
             "chatgpt.signout": self.chatgpt_signout,
@@ -81,6 +89,7 @@ class Agent:
         if self.settings.get("contextFile"):
             self.assistant.context_path = Path(self.settings.get("contextFile"))
         self.connections.set_path(self.settings.get("connectionsFile") or str(ROOT / "customize" / "connections.jsonc"))
+        self.permissions.set_path(self.settings.get("permissionsFile") or str(DEFAULT_PERMISSIONS))
         protocol.log(f"configured: ai={self.ai.describe()}, tutorials={list(self.tutorials.items)}, "
                      f"connections={[c.name for c in self.connections.connections]}")
 
@@ -93,14 +102,18 @@ class Agent:
         if not text:
             raise AgentError("bad_request", "What should I look for?")
         role = msg.get("role")
+        focus = msg.get("focus")  # "circle to ask": the area the user circled, physical px
         self.reload_env()
         if self.assistant.available:
             # Fast path: an obvious "where is X" with a confident match needs no AI.
-            if looks_like_guide(text):
+            if looks_like_guide(text) and not focus:
                 quick = self.locator.find(text, ctx, role=role, confident_only=True)
                 if quick is not None:
                     return self._point(quick)
-            return self.assistant.run(text, ctx)
+            return self.assistant.run(text, ctx, focus=focus)
+        area = parse_focus(focus)
+        if area is not None:
+            return self._describe_focus(area, ctx)
         found = self.locator.find(text, ctx, role=role)
         assert found is not None
         return self._point(found)
@@ -147,6 +160,20 @@ class Agent:
         self.assistant.reset()
         return {"action": "none", "reset": True}
 
+    def permissions_list(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
+        return {"action": "none", "permissions": self.permissions.list()}
+
+    def permissions_revoke(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
+        conn = str(msg.get("connection") or "")
+        action = str(msg.get("action") or "")
+        if not conn or not action:
+            raise AgentError("bad_request", "permissions.revoke needs a connection and an action")
+        found = self.permissions.revoke(conn, action)
+        label = action.replace("#", " ")
+        text = (f"Okay, I'll ask before using {conn} ({label}) again." if found
+                else f"{conn} ({label}) wasn't always allowed, so nothing changed.")
+        return {"action": "say", "text": text, "answer": True, "permissions": self.permissions.list()}
+
     def watch_click(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
         """Resolve when the user clicks inside the given physical-pixel box.
 
@@ -168,7 +195,8 @@ class Agent:
         tutorial = Tutorial(
             id="lesson",
             title=title,
-            steps=[Step(say=str(s["say"]), find=(str(s["label"]).strip() or None) if s.get("label") else None)
+            steps=[Step(say=str(s["say"]), find=(str(s["label"]).strip() or None) if s.get("label") else None,
+                        check=parse_check(s.get("check")))
                    for s in steps],
         )
         self.session = TutorialSession(tutorial)
@@ -206,6 +234,64 @@ class Agent:
         self._require_session()
         return self._run_step(ctx)
 
+    def tutorial_verify(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
+        """Is the current lesson step done? Accessibility first, then vision.
+
+        Anything that can't decide (no check, no AI, a slow or unsure answer)
+        counts as done, so a check can slow a lesson down but never trap you.
+        """
+        session = self._require_session()
+        step, index = session.step, session.index
+        started = time.monotonic()
+
+        def reply(verified: bool, how: str, hint: str = "") -> dict[str, Any]:
+            ms = round((time.monotonic() - started) * 1000)
+            if not verified:
+                with session.lock:
+                    fails = session.failed_checks[index] = session.failed_checks.get(index, 0) + 1
+                hint = hint or "Hmm, that step doesn't look done yet."
+                if fails >= 2:
+                    hint += " If you think you've done it, press Skip check."
+            protocol.log(f"check step {index + 1}: {'done' if verified else 'not done'} via {how} in {ms} ms")
+            return {"action": "none", "verified": verified, "hint": hint, "how": how, "elapsedMs": ms,
+                    "tutorial": session.info()}
+
+        check = step.check
+        if not check:
+            return reply(True, "skipped")
+
+        visible = check.get("visible")
+        if visible:
+            deadline = started + 1.5
+            while True:
+                ctx.check()
+                try:
+                    if self.locator.find(visible, ctx, confident_only=True) is not None:
+                        return reply(True, "accessibility")
+                except AgentError:
+                    pass
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.3)
+
+        if not (self.ai.available and self.settings.get("ai", "vision", default=True)):
+            return reply(True, "skipped")
+        window = self.adapter.target_window()
+        image = self.adapter.capture(window.rect) if window else None
+        if image is None:
+            return reply(True, "skipped")
+        ctx.status("looking", "Checking that step...")
+        app = f"{window.process} - {window.title}" if window else ""
+        try:
+            result = self.ai.verify_step(image, app, step.say, check["expect"], timeout=10.0)
+        except Exception as exc:  # noqa: BLE001  (a slow or failed check must not trap the lesson)
+            protocol.log(f"check step {index + 1}: vision failed ({exc})")
+            return reply(True, "timeout")
+        ctx.check()
+        if result.done is None:
+            return reply(True, "unsure")
+        return reply(result.done, "vision", result.hint)
+
     def tutorial_stop(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
         self.session = None
         return {"action": "none", "stopped": True}
@@ -234,6 +320,15 @@ class Agent:
             "elapsedMs": round(snap.elapsed_ms),
             "elements": sample,
         }
+
+    def _describe_focus(self, area: Rect, ctx: RequestContext) -> dict[str, Any]:
+        """Circle to ask without an AI: list what's inside the circle."""
+        snap = self.locator.snapshot(ctx)
+        names = [e.name for e in focus_elements(snap, area, limit=8)]
+        if not names:
+            return {"action": "say", "text": "I can't read anything in there without an AI key.", "answer": True}
+        return {"action": "say", "answer": True,
+                "text": "In that area I can see: " + ", ".join(names) + ".\n(Add an AI key so I can explain them.)"}
 
     # ----- helpers ------------------------------------------------------
     def _require_session(self) -> TutorialSession:

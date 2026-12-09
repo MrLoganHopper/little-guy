@@ -17,14 +17,19 @@ export interface DisplayLike {
 export interface CoordDeps {
   platform: string
   screenToDipRect?: (rect: Rect) => Rect
+  dipToScreenRect?: (rect: Rect) => Rect
   displays: DisplayLike[]
   primaryId: number
 }
 
 export function targetToDip(target: ScreenTarget, deps: CoordDeps): Rect {
-  const b = target.bounds
+  return rectToDip(target.bounds, target.units, deps)
+}
+
+/** Any rectangle from Python (physical px unless units say dip) -> global DIP. */
+export function rectToDip(b: Rect, units: string | undefined, deps: CoordDeps): Rect {
   const rect = { x: b.x, y: b.y, width: Math.max(1, b.width), height: Math.max(1, b.height) }
-  if (target.units === 'dip') return rect
+  if (units === 'dip') return rect
   if (deps.platform === 'win32' && deps.screenToDipRect) return deps.screenToDipRect(rect)
   // macOS / Linux: physical pixels -> points using the display that contains the rect.
   const display = displayForPhysical(rect, deps)
@@ -66,4 +71,33 @@ export function displayForDip(rect: Rect, displays: DisplayLike[]): DisplayLike 
 /** Global DIP rect -> coordinates inside that display's overlay window. */
 export function toOverlayLocal(rect: Rect, display: DisplayLike): Rect {
   return { x: rect.x - display.bounds.x, y: rect.y - display.bounds.y, width: rect.width, height: rect.height }
+}
+
+/** Global DIP rect -> physical pixels for Python (the reverse of rectToDip). */
+export function dipToPhysical(rect: Rect, deps: CoordDeps): Rect {
+  if (deps.platform === 'win32' && deps.dipToScreenRect) return deps.dipToScreenRect(rect)
+  const s = displayForDip(rect, deps.displays).scaleFactor || 1
+  return { x: rect.x * s, y: rect.y * s, width: rect.width * s, height: rect.height * s }
+}
+
+/** Coordinates inside an overlay window -> global DIP. */
+export function fromOverlayLocal(rect: Rect, display: DisplayLike): Rect {
+  return { x: rect.x + display.bounds.x, y: rect.y + display.bounds.y, width: rect.width, height: rect.height }
+}
+
+/** Live Electron screen functions, gathered in one place. */
+export function screenDeps(screen: {
+  getAllDisplays(): DisplayLike[]
+  getPrimaryDisplay(): { id: number }
+  screenToDipRect(win: null, rect: Rect): Rect
+  dipToScreenRect(win: null, rect: Rect): Rect
+}): CoordDeps {
+  const win32 = process.platform === 'win32'
+  return {
+    platform: process.platform,
+    screenToDipRect: win32 ? (r) => screen.screenToDipRect(null, r) : undefined,
+    dipToScreenRect: win32 ? (r) => screen.dipToScreenRect(null, r) : undefined,
+    displays: screen.getAllDisplays(),
+    primaryId: screen.getPrimaryDisplay().id
+  }
 }

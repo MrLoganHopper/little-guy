@@ -31,6 +31,8 @@ DEFAULTS: dict[str, Any] = {
         "maxSteps": 8,  # tool rounds before giving up
         "maxTokens": 1200,
         "memoryMinutes": 30,  # forget the conversation after this long without a question
+        "drawing": True,  # let the AI circle things on screen and sketch diagrams
+        "summaryItemsPerSource": 3,  # day summaries: items per source before "+N more"
     },
     "contextFile": None,  # customize/context.md (Electron sends the path)
     "connectionsFile": None,  # customize/connections.jsonc

@@ -10,3 +10,5 @@ logs/
 *.log
 .DS_Store
 Thumbs.db
+customize/permissions.jsonc
+customize/permissions.jsonc.tmp

@@ -1,5 +1,5 @@
-// The overlay page: one per monitor. Holds the pet, its bubble and the
-// target highlight, and reacts to commands from the main process.
+// The overlay page: one per monitor. Holds the pet, its bubble, the
+// target highlight and drawings, and reacts to commands from the main process.
 
 import {
   useCallback,
@@ -11,6 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent
 } from 'react'
+import { boundsOfPoints, placeBoard, type BoardPlacement, type Drawing, type Pt } from '@shared/drawing'
 import type { Rect } from '@shared/geometry'
 import type { HudInfo, OverlayConfig, PetCommand } from '@shared/ipc'
 import { pick, type Settings } from '@shared/settings'
@@ -18,9 +19,39 @@ import { Bubble, type BubbleState, type Placement } from './components/Bubble'
 import { Highlight } from './components/Highlight'
 import { Hud } from './components/Hud'
 import { PetController } from './pet/PetController'
+import { buildBoard, buildScreen, type BuiltBoard, type BuiltInk } from './draw/build'
+import { ScreenInk, UserInk } from './draw/ScreenInk'
+import { SketchPad } from './draw/SketchPad'
+import { Whiteboard } from './draw/Whiteboard'
 
 const api = window.littleGuy
 let bubbleKey = 0
+
+/** A drawing being narrated (or finished and still on screen). */
+interface Show {
+  drawing: Drawing
+  screen: BuiltInk | null
+  board: BuiltBoard | null
+  place: BoardPlacement | null
+  /** Beats up to this one are visible (-1: none yet). */
+  beat: number
+  playing: boolean
+  instant: boolean
+  /** Bumped on Replay so the ink re-mounts and animates again. */
+  run: number
+}
+
+const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
+
+/** Points on a circle around a rect (for a tap instead of a drawn circle). */
+function ringAround(r: Rect): Pt[] {
+  const cx = r.x + r.width / 2
+  const cy = r.y + r.height / 2
+  return Array.from({ length: 33 }, (_, i) => {
+    const a = (i / 32) * Math.PI * 2
+    return { x: cx + Math.cos(a) * (r.width / 2), y: cy + Math.sin(a) * (r.height / 2) }
+  })
+}
 
 function themeVars(s: Settings): CSSProperties {
   const t = s.theme
@@ -48,6 +79,9 @@ export function App() {
   const [placement, setPlacement] = useState<Placement>({ vertical: 'above', align: 'center' })
   const [interactive, setInteractiveState] = useState(false)
   const [inConversation, setInConversation] = useState(false)
+  const [show, setShow] = useState<Show | null>(null)
+  const [sketching, setSketching] = useState(false)
+  const [userInk, setUserInk] = useState<Pt[] | null>(null)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const flipRef = useRef<HTMLDivElement>(null)
@@ -59,6 +93,13 @@ export function App() {
   const homeTimer = useRef<number | null>(null)
   const drag = useRef<{ dx: number; dy: number; startX: number; startY: number; moved: boolean } | null>(null)
   const pendingShow = useRef<{ x?: number; y?: number; entrance?: string } | null>(null)
+  const showRef = useRef<Show | null>(null)
+  const playToken = useRef(0)
+  /** The area you circled, sent with your next question. */
+  const focusRef = useRef<Rect | null>(null)
+  /** The question a drawing answers, for "You asked: ..." on each beat. */
+  const askedRef = useRef<string | undefined>(undefined)
+  showRef.current = show
 
   cfgRef.current = cfg
   const settings = cfg?.settings
@@ -86,10 +127,19 @@ export function App() {
     hideTimer.current = homeTimer.current = null
   }
 
+  const stopDrawing = useCallback(() => {
+    playToken.current++
+    setShow(null)
+  }, [])
+
   const dismiss = useCallback((goHome = true) => {
     clearTimers()
     setBubble(null)
     setHighlight(null)
+    stopDrawing()
+    setUserInk(null)
+    setSketching(false)
+    focusRef.current = null
     const c = ctl.current
     if (!c) return
     c.setBusy(false)
@@ -104,7 +154,7 @@ export function App() {
         updatePlacement()
       }), wait)
     }
-  }, [updatePlacement])
+  }, [updatePlacement, stopDrawing])
 
   const autoHide = useCallback((ms: number) => {
     if (hideTimer.current) window.clearTimeout(hideTimer.current)
@@ -112,6 +162,81 @@ export function App() {
   }, [dismiss])
 
   const showBubble = (b: Omit<BubbleState, 'key'>) => setBubble({ ...b, key: ++bubbleKey })
+
+  // ----- drawings: walk to each beat's mark, draw it, say its line -----------
+  const playDrawing = useCallback(async (drawing: Drawing, inkMs: number[]) => {
+    const c = ctl.current
+    const conf = cfgRef.current
+    if (!c || !conf) return
+    const d = conf.settings.draw
+    const token = ++playToken.current
+    const total = drawing.beats.length
+    for (let i = 0; i < total; i++) {
+      const beat = drawing.beats[i]
+      const target = beat.marks?.[0]?.rect
+      if (drawing.mode === 'screen' && target) {
+        await c.pointAt(target) // false if you grabbed him on the way: carry on anyway
+        if (token !== playToken.current) return
+        updatePlacement('below')
+      } else {
+        c.setState('talk', true)
+      }
+      setShow((sh) => (sh ? { ...sh, beat: i } : sh))
+      showBubble({ mode: 'draw', text: beat.say, asked: askedRef.current, draw: { title: drawing.title, index: i, total, done: false } })
+      const last = i === total - 1
+      await wait(Math.max(inkMs[i] ?? 0, beat.say.length * d.msPerChar) + (last ? 200 : d.beatPauseMs))
+      if (token !== playToken.current) return
+    }
+    setShow((sh) => (sh ? { ...sh, playing: false } : sh))
+    setBubble((b) => (b?.draw ? { ...b, draw: { ...b.draw, done: true } } : b))
+    if (c.state === 'talk') c.setState('idle')
+  }, [updatePlacement])
+
+  const skipDrawing = () => {
+    const sh = showRef.current
+    if (!sh) return
+    playToken.current++
+    const total = sh.drawing.beats.length
+    setShow({ ...sh, beat: total - 1, playing: false, instant: true })
+    const all = sh.drawing.beats.map((b) => b.say).filter(Boolean).join(' ')
+    showBubble({ mode: 'draw', text: all, answer: all.length > 140, asked: askedRef.current, draw: { title: sh.drawing.title, index: total - 1, total, done: true } })
+  }
+
+  const replayDrawing = () => {
+    const sh = showRef.current
+    if (!sh) return
+    setShow({ ...sh, beat: -1, playing: true, instant: false, run: sh.run + 1 })
+    void playDrawing(sh.drawing, (sh.screen ?? sh.board)?.beatInkMs ?? [])
+  }
+
+  // ----- circle to ask --------------------------------------------------------
+  const finishSketch = async (points: Pt[]) => {
+    setSketching(false)
+    const c = ctl.current
+    const conf = cfgRef.current
+    const box = boundsOfPoints(points)
+    if (!c || !conf || !box) return
+    let rect = box
+    let ink = points
+    if (box.width < 16 && box.height < 16) {
+      // A tap: ask about a small area around it.
+      rect = { x: box.x + box.width / 2 - 40, y: box.y + box.height / 2 - 40, width: 80, height: 80 }
+      ink = ringAround(rect)
+    }
+    setUserInk(ink)
+    focusRef.current = rect
+    c.setBusy(true)
+    await c.pointAt(rect)
+    if (focusRef.current !== rect) return
+    showBubble({ mode: 'chat', text: 'What about this?', placeholder: 'Ask about what you circled...' })
+    updatePlacement('below')
+    api.focus()
+  }
+
+  const cancelSketch = useCallback(() => {
+    setSketching(false)
+    dismiss(false)
+  }, [dismiss])
 
   // ----- commands from main -------------------------------------------------
   const handle = useCallback(async (cmd: PetCommand) => {
@@ -135,6 +260,9 @@ export function App() {
       setVisible(false)
       setBubble(null)
       setHighlight(null)
+      stopDrawing()
+      setUserInk(null)
+      setSketching(false)
       return
     }
     if (!c || !conf) return
@@ -155,28 +283,30 @@ export function App() {
         c.setBusy(true)
         setHighlight(null)
         if (!c.moving) c.setState('think')
-        showBubble({ mode: 'status', text: cmd.text })
+        showBubble({ mode: 'status', text: cmd.text, asked: cmd.asked, tutorial: cmd.tutorial })
         break
       case 'point': {
         c.setBusy(true)
         setBubble(null)
         setHighlight(null)
+        stopDrawing()
         const arrived = await c.pointAt(cmd.target)
         if (!arrived) return
         updatePlacement('below')
         if (s.highlight.enabled) setHighlight(cmd.target)
         const text = cmd.lead ? `${cmd.lead} ${cmd.instruction}` : cmd.instruction
-        showBubble({ mode: 'point', text, tutorial: cmd.tutorial, guess: cmd.guess })
+        showBubble({ mode: 'point', text, tutorial: cmd.tutorial, guess: cmd.guess, asked: cmd.asked })
         // Stays up until you press Got it or X (or the lesson moves on).
         break
       }
       case 'say': {
         c.setBusy(!!cmd.tutorial)
         setHighlight(null)
+        stopDrawing()
         const state = cmd.mood === 'happy' ? 'happy' : cmd.mood === 'confused' ? 'confused' : 'talk'
         c.setState(state, true)
         if (cmd.answer) setInConversation(true)
-        showBubble({ mode: 'say', text: cmd.text, tutorial: cmd.tutorial, mood: cmd.mood, answer: cmd.answer })
+        showBubble({ mode: 'say', text: cmd.text, tutorial: cmd.tutorial, mood: cmd.mood, answer: cmd.answer, asked: cmd.asked })
         updatePlacement()
         if (!cmd.sticky && !(cmd.tutorial && !cmd.tutorial.finished)) autoHide(s.bubble.autoHideMs)
         break
@@ -187,14 +317,51 @@ export function App() {
         c.setBusy(true)
         setHighlight(null)
         c.setState('talk', true)
-        showBubble({ mode: 'confirm', text: cmd.text, confirmId: cmd.confirmId })
+        showBubble({
+          mode: 'confirm',
+          text: cmd.text,
+          confirmId: cmd.confirmId,
+          canRemember: cmd.canRemember,
+          suggestRemember: cmd.suggestRemember
+        })
         updatePlacement()
+        break
+      case 'draw': {
+        setVisible(true)
+        c.setBusy(true)
+        setBubble(null)
+        setHighlight(null)
+        setInConversation(true)
+        const drawing = cmd.drawing
+        const screen = drawing.mode === 'screen' ? buildScreen(drawing, s, conf.workArea) : null
+        const board = drawing.mode === 'board' ? buildBoard(drawing, s, { width: s.draw.boardWidth, height: conf.workArea.height * 0.7 - 46 }) : null
+        const place = board
+          ? placeBoard(board.layout, { x: c.x, y: c.y, width: c.pet.width, height: c.pet.height }, conf.workArea, s.draw.boardWidth, s.bubble.answerMaxWidth)
+          : null
+        if (place) c.face(place.x + 10 < c.x ? -1 : 1)
+        askedRef.current = cmd.asked
+        setShow({ drawing, screen, board, place, beat: -1, playing: true, instant: false, run: (showRef.current?.run ?? 0) + 1 })
+        void playDrawing(drawing, (screen ?? board)?.beatInkMs ?? [])
+        break
+      }
+      case 'sketch':
+        // Circle to ask: the whole screen becomes a sketch pad until you let go.
+        setVisible(true)
+        setBubble(null)
+        setHighlight(null)
+        stopDrawing()
+        setUserInk(null)
+        focusRef.current = null
+        setSketching(true)
+        c.setState('wave', true)
+        setInteractive(true, 'sketch')
+        api.focus()
         break
       case 'clear':
         dismiss(true)
         break
     }
-  }, [autoHide, dismiss, updatePlacement])
+  }, [autoHide, dismiss, updatePlacement, stopDrawing, playDrawing])
 
   const handleRef = useRef(handle)
   handleRef.current = handle
@@ -241,27 +408,77 @@ export function App() {
   }, [cfg?.settingsError, cfg?.petError, visible])
 
   // ----- click-through: only grab the mouse over interactive things --------
+  // The overlay covers the whole screen. It catches the mouse only while the
+  // cursor is over Little Guy, his bubble or a drawing card; everywhere else
+  // clicks pass through to your apps. Besides mouse moves, we re-check when
+  // things appear or disappear under a still cursor (e.g. after clicking
+  // Allow), when the window loses focus, and on a slow safety timer, so the
+  // overlay never keeps swallowing clicks.
+  const interactiveRef = useRef(false)
+  const lastPos = useRef<{ x: number; y: number; at: number } | null>(null)
+
+  const setInteractive = useCallback((v: boolean, why: string) => {
+    if (v === interactiveRef.current) return
+    interactiveRef.current = v
+    if (cfgRef.current?.settings.debug.logProtocol) console.debug(`[interactive] ${v} (${why})`)
+    api.setInteractive(v)
+    setInteractiveState(v)
+  }, [])
+
+  const sketchingRef = useRef(false)
+  sketchingRef.current = sketching
+
+  const recheckInteractive = useCallback((why: string) => {
+    if (drag.current) return
+    if (sketchingRef.current) {
+      setInteractive(true, why) // the sketch pad covers the whole screen
+      return
+    }
+    const p = lastPos.current
+    if (!p) {
+      setInteractive(false, why)
+      return
+    }
+    const el = document.elementFromPoint(p.x, p.y)
+    setInteractive(!!el?.closest('[data-interactive]'), why)
+  }, [setInteractive])
+
   useEffect(() => {
-    let last = false
-    const set = (v: boolean) => {
-      if (v === last) return
-      last = v
-      api.setInteractive(v)
-      setInteractiveState(v)
-    }
     const onMove = (e: MouseEvent) => {
+      lastPos.current = { x: e.clientX, y: e.clientY, at: Date.now() }
       if (drag.current) return
-      const el = document.elementFromPoint(e.clientX, e.clientY)
-      set(!!el?.closest('[data-interactive]'))
+      recheckInteractive('move')
     }
-    const onLeave = () => !drag.current && set(false)
+    const onLeave = () => {
+      lastPos.current = null
+      if (!drag.current) setInteractive(false, 'leave')
+    }
+    const onBlur = () => {
+      if (!drag.current && !sketchingRef.current) setInteractive(false, 'blur')
+    }
     window.addEventListener('mousemove', onMove)
     document.addEventListener('mouseleave', onLeave)
+    window.addEventListener('blur', onBlur)
+    // Safety net: grabbing the mouse for 2 s with no movement and nothing
+    // interactive under the last known cursor position means a stale grab.
+    const safety = window.setInterval(() => {
+      const p = lastPos.current
+      if (!interactiveRef.current || drag.current) return
+      if (!p || Date.now() - p.at > 2000) recheckInteractive('safety')
+    }, 1000)
     return () => {
       window.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseleave', onLeave)
+      window.removeEventListener('blur', onBlur)
+      window.clearInterval(safety)
     }
-  }, [])
+  }, [recheckInteractive, setInteractive])
+
+  // Something appeared or vanished under a cursor that isn't moving.
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => recheckInteractive('ui-change'))
+    return () => window.cancelAnimationFrame(id)
+  }, [bubble, show, sketching, visible, recheckInteractive])
 
   // ----- pointer interaction on the pet -----------------------------------
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -334,6 +551,22 @@ export function App() {
   return (
     <div className="stage" style={themeVars(s)}>
       {highlight && s.highlight.enabled && <Highlight rect={highlight} padding={s.highlight.padding} style={s.highlight.style} />}
+      {userInk && <UserInk points={userInk} color={s.draw.sketchColor} width={cfg.width} height={cfg.height} />}
+      {show?.screen && (
+        <ScreenInk key={show.run} built={show.screen} beat={show.beat} instant={show.instant} font={s.draw.font} width={cfg.width} height={cfg.height} />
+      )}
+      {show?.board && show.place && (
+        <Whiteboard
+          key={show.run}
+          title={show.drawing.title}
+          built={show.board}
+          placement={show.place}
+          beat={show.beat}
+          instant={show.instant}
+          settings={s}
+          onClose={() => dismiss(true)}
+        />
+      )}
 
       <div ref={rootRef} className="pet-root" style={{ visibility: visible && cfg.pet ? 'visible' : 'hidden' }}>
         <div ref={flipRef} className="pet-flip">
@@ -357,27 +590,41 @@ export function App() {
             placement={placement}
             placeholder={s.personality.placeholder}
             typewriter={s.bubble.typewriter}
-            charsPerSecond={s.bubble.typewriterCharsPerSecond}
+            charsPerSecond={bubble.mode === 'draw' ? 1000 / Math.max(s.draw.msPerChar, 5) : s.bubble.typewriterCharsPerSecond}
             onAsk={(text) => {
-              showBubble({ mode: 'status', text: pick(s.personality.searching, '...') })
+              const focus = focusRef.current ?? undefined
+              focusRef.current = null
+              stopDrawing()
+              if (!focus) setUserInk(null) // keep your circle up while he answers about it
+              showBubble({ mode: 'status', text: pick(s.personality.searching, '...'), asked: text })
               ctl.current?.setState('think')
-              api.ask(text)
+              api.ask(text, focus)
             }}
+            onSkip={skipDrawing}
+            onReplay={replayDrawing}
             onClose={() => dismiss(true)}
             onNext={() => api.tutorialNext()}
+            onSkipCheck={() => api.skipCheck()}
             onBack={() => api.tutorialBack()}
             onStop={() => {
               api.stop()
               dismiss(true)
             }}
-            onConfirm={(approved) => {
-              if (bubble.confirmId) api.confirmReply(bubble.confirmId, approved)
-              showBubble({ mode: 'status', text: approved ? 'On it...' : 'Okay, I won\'t.' })
+            onConfirm={(approved, remember) => {
+              if (bubble.confirmId) api.confirmReply(bubble.confirmId, approved, remember)
+              const text = !approved ? 'Okay, I won\'t.' : remember ? 'On it. I won\'t ask about this again.' : 'On it...'
+              showBubble({ mode: 'status', text })
               ctl.current?.setState('think')
             }}
             onLink={(url) => api.openLink(url)}
             inConversation={inConversation}
             onReply={() => void handleRef.current({ kind: 'openChat' })}
+            onHistory={() => {
+              void api.historyList().then((history) => {
+                showBubble({ mode: 'history', text: '', history })
+                updatePlacement()
+              })
+            }}
             onNewTopic={() => {
               api.resetConversation()
               setInConversation(false)
@@ -391,6 +638,7 @@ export function App() {
         )}
       </div>
 
+      {sketching && <SketchPad color={s.draw.sketchColor} onDone={(p) => void finishSketch(p)} onCancel={cancelSketch} />}
       {s.debug.showHud && <Hud info={hud} lines={hudLines} />}
     </div>
   )

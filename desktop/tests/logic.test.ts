@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { pointPose, travelMs } from '../src/shared/geometry.ts'
 import { normalizePet, resolveAnimation } from '../src/shared/pet.ts'
 import { DEFAULT_SETTINGS, deepMerge } from '../src/shared/settings.ts'
-import { displayForDip, targetToDip, toOverlayLocal, type DisplayLike } from '../src/main/coords.ts'
+import { dipToPhysical, displayForDip, fromOverlayLocal, targetToDip, toOverlayLocal, type DisplayLike } from '../src/main/coords.ts'
 
 const pet = { width: 100, height: 100 }
 const pointer = { x: 0.9, y: 0.2 }
@@ -96,4 +96,19 @@ test('coords: dip passes through, and local coords subtract the display origin',
   const d = displayForDip(dip, displays)
   assert.equal(d.id, 2)
   assert.deepEqual(toOverlayLocal(dip, d), { x: 120, y: 50, width: 10, height: 10 })
+})
+
+test('coords: circled areas go back to physical pixels on the right monitor', () => {
+  const displays: DisplayLike[] = [
+    { id: 1, bounds: { x: 0, y: 0, width: 1280, height: 720 }, workArea: { x: 0, y: 0, width: 1280, height: 680 }, scaleFactor: 1.5 },
+    { id: 2, bounds: { x: 1280, y: 0, width: 1920, height: 1080 }, workArea: { x: 1280, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 }
+  ]
+  const deps = { platform: 'linux', displays, primaryId: 1 }
+  const local = { x: 100, y: 100, width: 50, height: 20 }
+  assert.deepEqual(dipToPhysical(fromOverlayLocal(local, displays[0]), deps), { x: 150, y: 150, width: 75, height: 30 })
+  assert.deepEqual(dipToPhysical(fromOverlayLocal(local, displays[1]), deps), { x: 1380, y: 100, width: 50, height: 20 })
+  let called = false
+  const win = { ...deps, platform: 'win32', dipToScreenRect: (r: typeof local) => ((called = true), r) }
+  dipToPhysical(local, win)
+  assert.ok(called, 'windows uses dipToScreenRect')
 })

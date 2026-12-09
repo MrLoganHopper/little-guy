@@ -110,6 +110,25 @@ changes something shows an **Allow / Don't allow** bubble first. Setup and
 safety details: [docs/CONNECTIONS.md](docs/CONNECTIONS.md). Check it with
 right-click > Connections > Test connections.
 
+## Drawing to explain
+
+When a picture helps, Little Guy draws while he talks, one beat at a time:
+
+- **On your screen:** circles, boxes, arrows, highlights, underlines,
+  checks, crosses, numbers and handwritten notes on real buttons. Try "what
+  do these buttons do?" or "which of these should I use?". He walks to each
+  thing as he draws it.
+- **On a whiteboard card:** boxes and arrows for ideas that aren't on
+  screen. Try "explain how git works" or "draw how DNS works".
+- **Circle to ask:** press **Ctrl+Shift+D** (or right-click > Circle something
+  to ask), draw around anything, then ask "what's this?" He gets the names of
+  the controls you circled and, with vision on, a picture of just that part.
+
+Skip jumps to the end, Replay draws it again, Got it or X clears it. Dragging
+him out of the way keeps the drawing. Colors, speed and the hand-drawn look
+are under `"draw"` in settings.jsonc; `"draw": { "enabled": false }` turns
+drawing off.
+
 ## Customize
 
 Short version (full guide in [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)):

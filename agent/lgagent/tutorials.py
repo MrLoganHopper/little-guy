@@ -6,6 +6,13 @@ A step can find its target three ways (see docs/CUSTOMIZING.md):
   "screen": {"x":..,"y":..,"width":..,"height":..}  scripted, physical px
 A step with none of these just talks. "fallback" can hold an "at" or
 "screen" that is used when "find" fails (the demo safety net).
+
+"check" (optional) says how to tell the step worked, so Little Guy doesn't
+move on too early:
+  "check": { "expect": "Fill type shows Image", "visible": "Image" }
+"expect" describes the screen when it's done (checked with vision if
+needed); "visible" names a control that should then be on screen (checked
+with accessibility first, which is fast and free).
 """
 from __future__ import annotations
 
@@ -20,6 +27,22 @@ from .platform.base import Rect, WindowInfo
 from .protocol import log
 
 
+def parse_check(raw: Any) -> dict[str, str] | None:
+    """{"expect": str, "visible"?: str} or None. A bare string means "expect"."""
+    if isinstance(raw, str):
+        raw = {"expect": raw}
+    if not isinstance(raw, dict):
+        return None
+    expect = str(raw.get("expect") or "").strip()[:300]
+    visible = str(raw.get("visible") or "").strip()[:120]
+    if not expect and not visible:
+        return None
+    out = {"expect": expect or f"{visible} is on screen"}
+    if visible:
+        out["visible"] = visible
+    return out
+
+
 @dataclass
 class Step:
     say: str
@@ -29,6 +52,7 @@ class Step:
     screen: dict[str, float] | None = None
     fallback: dict[str, Any] | None = None
     size: dict[str, float] = field(default_factory=lambda: {"width": 40, "height": 40})
+    check: dict[str, str] | None = None
 
     @staticmethod
     def from_dict(d: dict[str, Any]) -> "Step":
@@ -42,6 +66,7 @@ class Step:
             screen=d.get("screen"),
             fallback=d.get("fallback"),
             size=d.get("size") or {"width": 40, "height": 40},
+            check=parse_check(d.get("check")),
         )
 
 
@@ -123,6 +148,7 @@ class TutorialSession:
         self.tutorial = tutorial
         self.index = 0
         self.lock = threading.Lock()
+        self.failed_checks: dict[int, int] = {}  # step index -> failed checks so far
 
     @property
     def step(self) -> Step:
@@ -136,4 +162,5 @@ class TutorialSession:
             "index": self.index,
             "total": total,
             "isLast": self.index >= total - 1,
+            "hasCheck": self.step.check is not None,
         }

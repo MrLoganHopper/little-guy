@@ -1,6 +1,8 @@
 // Messages between Electron and the Python agent (newline-delimited JSON over stdio).
 // The reference with examples lives in docs/PROTOCOL.md. Keep both in sync.
 
+import type { Drawing } from './drawing'
+
 export type Units = 'physical_px' | 'dip'
 
 export interface Bounds {
@@ -26,6 +28,11 @@ export interface TutorialInfo {
   total: number
   isLast: boolean
   finished?: boolean
+  /** This step has a check: Little Guy confirms it worked before moving on. */
+  hasCheck?: boolean
+  /** Set by Electron while a check runs, and after one fails (Next becomes Skip check). */
+  checking?: boolean
+  checkFailed?: boolean
 }
 
 export interface TutorialSummary {
@@ -46,10 +53,13 @@ export type AgentRequestType =
   | 'tutorial.back'
   | 'tutorial.repeat'
   | 'tutorial.stop'
+  | 'tutorial.verify'
   | 'debug.cursor'
   | 'debug.elements'
   | 'connections.status'
   | 'conversation.reset'
+  | 'permissions.list'
+  | 'permissions.revoke'
   | 'watch.click'
   | 'chatgpt.signin'
   | 'chatgpt.signout'
@@ -66,7 +76,7 @@ export interface StatusEvent {
 export interface ResultEvent {
   id: string
   type: 'result'
-  action: 'point_at' | 'say' | 'none'
+  action: 'point_at' | 'say' | 'draw' | 'none'
   target?: ScreenTarget
   instruction?: string
   text?: string
@@ -74,8 +84,14 @@ export interface ResultEvent {
   missing?: boolean
   /** An assistant answer (not a pointing instruction): show it wide and keep it up. */
   answer?: boolean
+  /** action "draw": marks on screen (physical px) or a whiteboard diagram. */
+  drawing?: Drawing
   /** watch.click: true when the user clicked the target. */
   clicked?: boolean
+  /** tutorial.verify: did the step work, what still looks wrong, and how it was checked. */
+  verified?: boolean
+  hint?: string
+  how?: 'accessibility' | 'vision' | 'skipped' | 'unsure' | 'timeout'
   tutorial?: TutorialInfo
   tutorials?: TutorialSummary[]
   [key: string]: unknown
@@ -96,6 +112,19 @@ export interface ConfirmEvent {
   text: string
   server?: string
   tool?: string
+  /** What "Always allow" would cover (e.g. "send_message"). */
+  action?: string | null
+  /** Offer the Always allow button (never for deleting or paying). */
+  canRemember?: boolean
+  /** Approved this twice already: suggest Always allow. */
+  suggestRemember?: boolean
+}
+
+/** One saved "Always allow" (customize/permissions.jsonc). */
+export interface SavedPermission {
+  connection: string
+  action: string
+  since?: string | null
 }
 
 export interface CancelledEvent {

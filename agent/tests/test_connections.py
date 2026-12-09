@@ -502,7 +502,7 @@ def test_ai_lesson_runs_as_a_tutorial(fake_server, tmp_path, monkeypatch):
     server, rec, chat = make_agent(fake_server, tmp_path, monkeypatch, script)
     first = ask(server, rec, "a", "teach me how to make a new folder")
     assert first["action"] == "point_at" and first["target"]["label"] == "New"
-    assert first["tutorial"] == {"id": "lesson", "title": "Make a folder", "index": 0, "total": 3, "isLast": False}
+    assert first["tutorial"] == {"id": "lesson", "title": "Make a folder", "index": 0, "total": 3, "isLast": False, "hasCheck": False}
     assert first["instruction"] == "Click New to see what you can make."
     send(server, id="n1", type="tutorial.next")
     second = rec.wait_terminal("n1")[0]

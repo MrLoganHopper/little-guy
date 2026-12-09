@@ -129,6 +129,25 @@ def draw_marks(image: Any, marks: Sequence[Element], origin: Rect, scale: float)
     return img
 
 
+@dataclass
+class StepCheck:
+    done: bool | None  # None: couldn't tell
+    hint: str = ""
+
+
+class _ShortTimeout:
+    """Settings view with a shorter AI timeout, for checks that must not stall a lesson."""
+
+    def __init__(self, settings: Any, seconds: float) -> None:
+        self._settings = settings
+        self._seconds = seconds
+
+    def get(self, *path: str, default: Any = None) -> Any:
+        if path == ("ai", "timeoutSeconds"):
+            return self._seconds
+        return self._settings.get(*path, default=default)
+
+
 class AIClient:
     """Small single-question AI helpers used by the locator."""
 
@@ -142,8 +161,10 @@ class AIClient:
     def describe(self) -> str:
         return llm.describe(self.settings)
 
-    def _ask(self, content: list[dict[str, Any]], max_tokens: int = 300) -> dict[str, Any] | None:
-        chat = llm.new_chat(self.settings, max_tokens=max_tokens)
+    def _ask(self, content: list[dict[str, Any]], max_tokens: int = 300,
+             timeout: float | None = None) -> dict[str, Any] | None:
+        settings = _ShortTimeout(self.settings, timeout) if timeout else self.settings
+        chat = llm.new_chat(settings, max_tokens=max_tokens)
         if chat is None:
             return None
         parts = []
@@ -204,6 +225,40 @@ class AIClient:
             ]
         )
         return self.interpret_visual(data, scale, origin, marks)
+
+    def verify_step(self, image: Any, app: str, say: str, expect: str, timeout: float = 10.0) -> StepCheck:
+        """Look at one screenshot of the app and say whether a lesson step is done."""
+        max_edge = int(self.settings.get("ai", "maxImageEdge", default=1568))
+        scale = scale_for(image.width, image.height, max_edge)
+        img = image.convert("RGB")
+        if scale != 1.0:
+            img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        prompt = (
+            f"This is a screenshot of the app {app!r}. The user was just asked to do this step: {say!r}\n"
+            f"When the step is done, this is true: {expect!r}\n"
+            "Is the step done? Reply as JSON: "
+            '{"done": true} if it is; {"done": false, "hint": "<one short friendly sentence: what still looks '
+            'wrong and what to do about it>"} if it is not; {"done": null} if you can\'t tell from the picture.'
+        )
+        data = self._ask(
+            [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}},
+                {"type": "text", "text": prompt},
+            ],
+            max_tokens=200,
+            timeout=timeout,
+        )
+        return self.interpret_check(data)
+
+    @staticmethod
+    def interpret_check(data: dict[str, Any] | None) -> StepCheck:
+        if not data or not isinstance(data.get("done"), bool):
+            return StepCheck(None)
+        hint = str(data.get("hint") or "").strip()[:240]
+        return StepCheck(data["done"], "" if data["done"] else hint)
 
     @staticmethod
     def interpret_visual(data: dict[str, Any] | None, scale: float, origin: Rect,

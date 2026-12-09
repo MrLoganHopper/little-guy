@@ -27,6 +27,7 @@
 # How I like answers
 
 - Short and casual.
+- I'm a student. Study blocks and assignment due dates count as tasks in my day summary.
 
 # Projects
 

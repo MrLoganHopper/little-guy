@@ -220,6 +220,36 @@ def classify(tool_name: str, args: dict[str, Any], annotations: dict[str, Any] |
     return "write"
 
 
+def approval_key(tool_name: str, args: dict[str, Any]) -> str | None:
+    """What an "Always allow" for this call should cover, or None if it can't be remembered.
+
+    Ordinary tools: the tool's own name ("send_message"), plus the action
+    argument when there is one ("manage_event#create"). Executor tools: the
+    exact tool slugs they run ("GMAIL_SEND_EMAIL"), never the executor
+    itself, so allowing one Gmail send doesn't allow everything it can run.
+    Code, unknown targets, and anything that deletes or moves money can't be
+    remembered and always asks.
+    """
+    from .permissions import NEVER_REMEMBER
+
+    args = args or {}
+    name_w = words(tool_name)
+    executor = any(w in EXECUTOR_WORDS for w in name_w)
+    if executor:
+        if _values_under(args, _CODE_KEYS, []):
+            return None
+        refs = sorted({r for r in _values_under(args, _TOOL_REF_KEYS, []) if _IDENT.match(r)})
+        if not refs:
+            return None
+        key = "+".join(refs)
+    else:
+        actions = sorted({a.lower() for a in _values_under(args, _ACTION_KEYS, []) if a})
+        key = f"{tool_name}#{'+'.join(actions)}" if actions else tool_name
+    if any(w in NEVER_REMEMBER for w in words(key.replace("#", " ").replace("+", " "))):
+        return None
+    return key
+
+
 @dataclass
 class Connection:
     name: str

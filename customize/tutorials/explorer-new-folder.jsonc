@@ -15,12 +15,15 @@
       "role": "SplitButton",
       // If the live lookup fails during a demo, point here instead:
       // x/y are fractions of the app window (0 = left/top, 1 = right/bottom).
-      "fallback": { "at": { "x": 0.04, "y": 0.11 } }
+      "fallback": { "at": { "x": 0.04, "y": 0.11 } },
+      // Wait until the menu is really open before moving on.
+      "check": { "expect": "The New menu is open and shows Folder", "visible": "Folder" }
     },
     {
       "say": "Now pick Folder.",
       "find": "Folder",
-      "role": "MenuItem"
+      "role": "MenuItem",
+      "check": { "expect": "A new folder appears with its name selected, ready to type", "visible": "New folder" }
     },
     {
       "say": "Type a name for it and press Enter. That's it!"
