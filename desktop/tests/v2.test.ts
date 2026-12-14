@@ -159,3 +159,14 @@ test('summary lines: headers and "+N more" are recognised, normal sentences are 
     assert.equal(classifyLine(t), 'text', t)
   }
 })
+
+// ----- V3: voice questions are marked in history ---------------------------------------
+test('history: voice questions carry via "voice", typed ones do not', () => {
+  const ev = { id: 'r1', type: 'result', action: 'say', text: 'Hi', answer: true } as const
+  const voice = entryFor('where is sort', ev, 1, new Date('2026-12-09T10:00:00Z'), 'voice')
+  assert.equal(voice?.via, 'voice')
+  const typed = entryFor('where is sort', ev, 1, new Date('2026-12-09T10:00:00Z'))
+  assert.equal(typed && 'via' in typed, false)
+  const parsed = parseHistory(JSON.stringify(voice) + '\n', 7, Date.parse('2026-12-09T12:00:00Z'))
+  assert.equal(parsed[0].via, 'voice')
+})

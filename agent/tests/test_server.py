@@ -159,5 +159,6 @@ def test_configure_notification_has_no_reply():
     server, rec = make()
     send(server, type="configure", settings={"matching": {"confidentScore": 0.9}})
     time.sleep(0.05)
-    assert rec.events == []
+    # voice_status (speech engine loaded / unavailable) is a broadcast, not a reply to configure.
+    assert [e for e in rec.events if e.get("type") != "voice_status"] == []
     assert server.agent.settings.get("matching", "confidentScore") == 0.9

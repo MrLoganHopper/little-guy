@@ -21,6 +21,9 @@ automatically. Types live in `desktop/src/shared/protocol.ts`.
 {"type": "configure", "settings": { "...agent section of settings.jsonc...": 1, "tutorialsDir": "C:/.../customize/tutorials" }}
 {"type": "cancel", "target": "r12"}
 {"type": "confirm.reply", "confirmId": "c3", "approved": true, "remember": false}   // remember: "Always allow"
+{"type": "voice.stop", "target": "r42"}   // push-to-talk key released: record a 200 ms tail, then finalize
+{"type": "voice.wake", "on": true, "words": ["little guy", "hey"]}   // listen for my name: on/off (Electron decides: consent + no pause)
+{"type": "voice.followup", "seconds": 8}   // an answer to a spoken question just finished: any speech in the next 8 s wakes him
 ```
 
 ## Requests
@@ -38,6 +41,7 @@ automatically. Types live in `desktop/src/shared/protocol.ts`.
 | `permissions.revoke` | `connection`, `action` | `say` confirming, plus the new `permissions` list |
 | `debug.cursor` | | `point_at` the mouse position |
 | `debug.elements` | | `{"window":...,"count":n,"elapsedMs":n,"elements":[...]}` |
+| `voice.listen` | `maxSeconds`, optional `app` (foreground process, e.g. `figma.exe`), optional `vocabulary` | `{"action":"none","transcript":"...","reason":"ok\|no_speech\|max_length","speechMs":n,"elapsedMs":n,"engine":"..."}` |
 
 ## Events
 
@@ -73,6 +77,14 @@ automatically. Types live in `desktop/src/shared/protocol.ts`.
  "canRemember": true,             // show the Always allow button
  "suggestRemember": false}        // allowed twice already: suggest it
 
+{"id": "r42", "type": "voice", "event": "started", "sampleRate": 16000, "engine": "sherpa-zipformer-en-2023-06-26+moonshine-base-en", "streaming": true, "cloud": false}
+{"id": "r42", "type": "voice", "event": "level", "rms": -31.8, "peak": -18.2}        // ~31 per second while the mic is open
+{"id": "r42", "type": "voice", "event": "partial", "stable": "where is the", "tail": " sort but", "rev": 6}
+
+{"type": "voice_status", "voice": "sherpa-zipformer-en-2023-06-26+moonshine-base-en"}   // no id: the speech engine finished loading (or "off (reason)")
+{"type": "voice_wake", "word": "little guy", "bare": false, "follow": false}   // no id: he heard his name; answer with voice.listen {"wake": true}
+{"type": "voice_wake_status", "status": "paused (Zoom is using the microphone)"}   // no id: "on: ...", "paused (...)", "off (...)"
+
 {"id": "r9", "type": "error", "reason": "not_found", "message": "I looked all over explorer.exe."}
 
 {"id": "r10", "type": "cancelled"}
@@ -93,8 +105,30 @@ as 0..1 fractions). Python resolves screen marks to physical pixels; Electron
 converts them (`coords.ts`) and lays out boards (`shared/drawing.ts`). The
 types live in `desktop/src/shared/drawing.ts` and `agent/lgagent/drawing.py`.
 
+**Voice (hold L).** `voice.listen` opens the microphone, streams `voice`
+events (`started`, then `level` and `partial`) and ends with one terminal
+reply. `voice.stop` (key released) records a 200 ms tail, closes the mic and
+finalizes; `cancel` throws the audio away. Less than 250 ms of voiced audio,
+or an empty transcript, is `reason: "no_speech"`. Audio is never written to
+disk. `ready` carries `"voice"` (engine name or `"off (reason)"`), and the
+id-less `voice_status` line updates it when the engine finishes loading.
+Electron does not log `level` lines even with `logProtocol` on.
+The push-to-talk key itself is a separate helper process (`agent/keyhook.py`)
+with its own small protocol: see `specs/v3-voice-interaction/ARCHITECTURE.md`.
+
+**Voice (listen for my name).** While `voice.wake` is on, Python keeps the
+microphone open and checks the start of each stretch of speech. When it
+starts with a wake word it sends `voice_wake`; Electron opens the panel and
+sends `voice.listen` with `"wake": true` (plus `endpointMs`, `waitMs`). That
+session starts with the audio already heard (from just before the name),
+ends by itself after a pause, and its text has the name removed. If no
+`voice.listen` arrives within 3 s, Python goes back to listening. See
+`specs/v3-voice-interaction/WAKE_WORD.md`.
+
 Error reasons: `not_found`, `no_window`, `screen_changed`, `off_window`,
-`bad_request`, `bad_tutorial`, `no_tutorial`, `unknown_type`, `internal`, plus
+`bad_request`, `bad_tutorial`, `no_tutorial`, `unknown_type`, `internal`,
+voice: `mic_denied`, `mic_not_found`, `mic_busy`, `stt_unavailable`,
+`stt_failed`, `voice_busy`, plus
 Electron-side `timeout`, `agent_exited`, `agent_unavailable`, `agent_starting`.
 
 ## Adding a request type

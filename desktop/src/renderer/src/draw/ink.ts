@@ -61,7 +61,25 @@ export const shapes = {
   line: (x1: number, y1: number, x2: number, y2: number, o: Options) => toInk(gen.line(x1, y1, x2, y2, o)),
   poly: (points: [number, number][], o: Options) => toInk(gen.polygon(points, o)),
   open: (points: [number, number][], o: Options) => toInk(gen.linearPath(points, o)),
-  curve: (points: [number, number][], o: Options) => toInk(gen.curve(points, o))
+  curve: (points: [number, number][], o: Options) => toInk(gen.curve(points, o)),
+  path: (d: string, o: Options) => toInk(gen.path(d, o))
+}
+
+/** SVG path data for a rounded rectangle (rough.js then wobbles it). */
+export function roundedRectPath(x: number, y: number, w: number, h: number, r: number): string {
+  const k = Math.max(0, Math.min(r, w / 2, h / 2))
+  return [
+    `M${x + k},${y}`,
+    `H${x + w - k}`,
+    `Q${x + w},${y} ${x + w},${y + k}`,
+    `V${y + h - k}`,
+    `Q${x + w},${y + h} ${x + w - k},${y + h}`,
+    `H${x + k}`,
+    `Q${x},${y + h} ${x},${y + h - k}`,
+    `V${y + k}`,
+    `Q${x},${y} ${x + k},${y}`,
+    'Z'
+  ].join(' ')
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null

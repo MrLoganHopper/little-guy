@@ -3,7 +3,7 @@
 
 export const PET_STATES = [
   'idle', 'walk', 'fly', 'point', 'think', 'talk', 'happy',
-  'confused', 'drag', 'fall', 'sleep', 'wave'
+  'confused', 'drag', 'fall', 'sleep', 'wave', 'hint'
 ] as const
 export type PetState = (typeof PET_STATES)[number]
 
@@ -19,7 +19,9 @@ export const DEFAULT_FALLBACKS: Record<string, string> = {
   confused: 'idle',
   sleep: 'idle',
   point: 'idle',
-  walk: 'idle'
+  walk: 'idle',
+  /** Voice onboarding: Little Guy turns into an L key and a microphone. */
+  hint: 'wave'
 }
 
 export type Motion = 'none' | 'bob' | 'bounce' | 'shake' | 'breathe'

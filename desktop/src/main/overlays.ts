@@ -6,7 +6,7 @@
 
 import { BrowserWindow, screen, type Display } from 'electron'
 import { join } from 'path'
-import type { OverlayConfig, PetCommand, HudInfo } from '../shared/ipc'
+import type { OverlayConfig, PetCommand, HudInfo, VoiceOnboarding, VoiceUiCommand } from '../shared/ipc'
 import type { TutorialSummary } from '../shared/protocol'
 import type { LoadedConfig } from './config'
 import { log } from './log'
@@ -25,6 +25,7 @@ export class OverlayManager {
   petPosition: { x: number; y: number } | null = null
   private config!: LoadedConfig
   private tutorials: TutorialSummary[] = []
+  private voiceOnboarding: VoiceOnboarding | undefined
 
   constructor(private preloadPath: string) {}
 
@@ -110,7 +111,8 @@ export class OverlayManager {
       petError: this.config.petError,
       settingsError: this.config.settingsError,
       tutorials: this.tutorials,
-      revision: this.config.revision
+      revision: this.config.revision,
+      voiceOnboarding: this.voiceOnboarding
     }
   }
 
@@ -136,6 +138,25 @@ export class OverlayManager {
     for (const o of this.overlays.values()) {
       if (o.ready) o.win.webContents.send('lg:config', this.overlayConfig(o))
     }
+  }
+
+  setVoiceOnboarding(v: VoiceOnboarding): void {
+    const same = JSON.stringify(v) === JSON.stringify(this.voiceOnboarding)
+    this.voiceOnboarding = v
+    if (same) return
+    for (const o of this.overlays.values()) {
+      if (o.ready) o.win.webContents.send('lg:config', this.overlayConfig(o))
+    }
+  }
+
+  hasDisplay(displayId: number): boolean {
+    return this.overlays.has(displayId)
+  }
+
+  /** Voice panel commands go to one overlay only (the panel's monitor). Dropped if it isn't ready. */
+  sendVoice(displayId: number, cmd: VoiceUiCommand): void {
+    const o = this.overlays.get(displayId)
+    if (o?.ready && !o.win.isDestroyed()) o.win.webContents.send('lg:voice', cmd)
   }
 
   send(displayId: number | null, cmd: PetCommand): void {

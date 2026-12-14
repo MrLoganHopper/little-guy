@@ -1,20 +1,39 @@
 // Little Guy main process: wires config, overlays, the Python agent,
 // hotkeys, the tray and the right-click menu together.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, shell, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  net,
+  powerMonitor,
+  protocol,
+  screen,
+  session,
+  shell,
+  Tray
+} from 'electron'
 import { join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
 import { asRect } from '../shared/drawing'
+import type { VoiceActionId } from '../shared/ipc'
 import type { TextSize } from '../shared/textSize'
 import { AgentBridge } from './agentBridge'
 import { ConfigStore, setTextSize, type LoadedConfig } from './config'
 import { clearHistory, historyFile, readHistory } from './history'
 import { Conductor } from './conductor'
+import { AppStateStore } from './appState'
 import { dipToPhysical, fromOverlayLocal, screenDeps } from './coords'
+import { KeyHookBridge } from './keyhook'
 import { log } from './log'
 import { buildMenu } from './menu'
 import { OverlayManager } from './overlays'
 import { paths } from './paths'
+import { VoiceController } from './voice'
 
 // Serve files from customize/ to the renderer as lg://pets/<pet>/<file>.
 protocol.registerSchemesAsPrivileged([
@@ -29,6 +48,8 @@ const store = new ConfigStore()
 let overlays: OverlayManager
 let agent: AgentBridge
 let conductor: Conductor
+let keyHook: KeyHookBridge
+let voice: VoiceController
 let tray: Tray | null = null
 let hudOn = false
 let previewWin: BrowserWindow | null = null
@@ -38,6 +59,8 @@ function agentSettings(cfg: LoadedConfig): Record<string, unknown> {
     ...cfg.settings.agent,
     // One switch in settings.jsonc ("draw.enabled") also tells the AI whether it may draw.
     assistant: { ...cfg.settings.agent.assistant, drawing: cfg.settings.draw.enabled },
+    // Push-to-talk speech engine (agent/lgagent/voice). Audio stays on this computer unless "engine" is "openai".
+    voice: { enabled: cfg.settings.voice.enabled, ...cfg.settings.voice.recognition },
     tutorialsDir: paths.tutorials,
     contextFile: join(paths.customize, 'context.md'),
     connectionsFile: join(paths.customize, 'connections.jsonc')
@@ -56,9 +79,13 @@ function registerHotkeys(cfg: LoadedConfig): void {
     }
   }
   bind(keys.openChat, openChat)
-  bind(keys.stop, () => conductor.stop())
+  bind(keys.stop, () => {
+    voice.stop()
+    conductor.stop()
+  })
   bind(keys.pointAtCursor, () => conductor.pointAtCursor())
   bind(keys.circleToAsk, circleToAsk)
+  bind(keys.voiceToggle, () => voice.toggle())
 }
 
 function circleToAsk(): void {
@@ -88,6 +115,10 @@ function menuActions() {
       })
       if (response === 0) await clearHistory()
     },
+    resetVoiceOnboarding: () => voice.resetOnboarding(),
+    wakeListening: () => voice.wakeListening,
+    setWakeListening: (on: boolean) => voice.setWakeListening(on),
+    playVoiceHint: () => overlays.toPet({ kind: 'hint' }),
     setTextSize: (size: TextSize) => {
       const problem = setTextSize(size)
       if (problem) overlays.toPet({ kind: 'say', mood: 'confused', text: problem, sticky: true })
@@ -126,11 +157,17 @@ function previewPet(): void {
 function applyConfig(cfg: LoadedConfig, rebuild = false): void {
   agent.update({ python: cfg.settings.agent.python, timeoutMs: cfg.settings.agent.timeoutMs, logProtocol: cfg.settings.debug.logProtocol })
   agent.configure(agentSettings(cfg))
+  keyHook.setPython(cfg.settings.agent.python)
+  keyHook.configure(cfg.settings.voice)
+  // voice.enabled false: no key helper running at all (L is never touched).
+  if (cfg.settings.voice.enabled && keyHook.state === 'stopped') keyHook.start()
+  if (!cfg.settings.voice.enabled && (keyHook.state === 'ready' || keyHook.state === 'starting')) keyHook.stop()
   hudOn = cfg.settings.debug.showHud
   if (rebuild) overlays.build(cfg)
   else overlays.updateConfig(cfg)
   if (previewWin && !previewWin.isDestroyed()) previewWin.webContents.send('lg:config', previewConfig(cfg))
   registerHotkeys(cfg)
+  voice.refreshAvailability()
   if (agent.state === 'ready') void conductor.refreshTutorials()
 }
 
@@ -186,10 +223,27 @@ function setupIpc(): void {
   })
   ipcMain.on('lg:reset', (e) => guard(e) && conductor.resetConversation())
   ipcMain.handle('lg:history', (e) => (overlays.isOurs(e.sender) ? readHistory() : []))
+  const voiceActions: VoiceActionId[] = ['openMicSettings', 'typeInstead', 'sendIt', 'edit', 'cancel', 'wakeYes', 'wakeNo']
+  ipcMain.on('lg:voiceAction', (e, id: unknown, text: unknown) => {
+    if (!guard(e) || !voiceActions.includes(id as VoiceActionId)) return
+    voice.action(id as VoiceActionId, typeof text === 'string' ? text.slice(0, 2000) : undefined)
+  })
+  ipcMain.on('lg:hintShown', (e, withCaption: unknown) => guard(e) && voice.hintShown(withCaption === true))
   ipcMain.on('lg:open', (e, url: unknown) => {
     // Only real web links, opened in your normal browser.
     if (guard(e) && typeof url === 'string' && /^https?:\/\//i.test(url)) void shell.openExternal(url)
   })
+}
+
+/**
+ * Electron approves every permission request by default. Little Guy's pages
+ * never need the camera, microphone (the agent records, not the page),
+ * location or notifications, so refuse those outright.
+ */
+function setupPermissions(): void {
+  const refused = new Set(['media', 'display-capture', 'geolocation', 'notifications', 'midi', 'midiSysex', 'openExternal'])
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(!refused.has(permission)))
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => !refused.has(permission))
 }
 
 function setupProtocol(): void {
@@ -224,6 +278,13 @@ app.whenReady().then(() => {
   })
   conductor = new Conductor(agent, overlays, () => store.current.settings)
 
+  // Push-to-talk: the key helper process watches for a held L (agent/keyhook.py).
+  keyHook = new KeyHookBridge(cfg.settings.agent.python)
+  voice = new VoiceController(agent, conductor, overlays, keyHook, new AppStateStore(), () => store.current.settings)
+  conductor.voiceDescribe = () => voice.describe()
+  keyHook.on('state', () => conductor.pushHud())
+  agent.on('voiceStatus', () => conductor.pushHud())
+
   agent.on('state', (state: string) => {
     if (state === 'ready') {
       void conductor.refreshTutorials()
@@ -235,9 +296,13 @@ app.whenReady().then(() => {
   })
 
   setupIpc()
+  setupPermissions()
   overlays.build(cfg)
   agent.configure(agentSettings(cfg))
   agent.start()
+  keyHook.configure(cfg.settings.voice)
+  if (cfg.settings.voice.enabled) keyHook.start()
+  voice.refreshAvailability()
   setupTray()
   registerHotkeys(cfg)
   hudOn = cfg.settings.debug.showHud
@@ -251,7 +316,26 @@ app.whenReady().then(() => {
     rebuildTimer = setTimeout(() => overlays.build(store.current), 400)
   }
   screen.on('display-added', rebuild)
-  screen.on('display-removed', rebuild)
+  screen.on('display-removed', () => {
+    voice.stop() // the voice panel may have been on that monitor
+    rebuild()
+  })
+  // Locking the PC, sleeping or switching users ends any voice session and
+  // makes the key helper forget held keys.
+  // Listening for his name stops while the PC is locked or asleep.
+  const endVoice = () => {
+    voice.stop()
+    keyHook.reset()
+    voice.setWakePause('locked', true)
+  }
+  const backAgain = () => {
+    keyHook.reset()
+    voice.setWakePause('locked', false)
+  }
+  powerMonitor.on('lock-screen', endVoice)
+  powerMonitor.on('suspend', endVoice)
+  powerMonitor.on('unlock-screen', backAgain)
+  powerMonitor.on('resume', backAgain)
   screen.on('display-metrics-changed', rebuild)
 
   Menu.setApplicationMenu(null)
@@ -261,8 +345,10 @@ app.on('second-instance', () => openChat())
 app.on('window-all-closed', () => {
   /* keep running in the tray */
 })
+app.on('render-process-gone', () => voice?.stop())
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
+  keyHook?.stop()
   store.close()
   agent?.stop()
 })

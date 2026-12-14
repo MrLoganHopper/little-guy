@@ -4,6 +4,7 @@ desktop/dist/
 agent/.venv/
 agent/.env
 agent/.chatgpt/
+agent/models/
 __pycache__/
 .pytest_cache/
 logs/

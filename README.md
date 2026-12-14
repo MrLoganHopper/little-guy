@@ -14,7 +14,8 @@ little-guy/
 │   ├── pets/little-guy/      the character: pet.json + image frames
 │   └── tutorials/            step-by-step lessons (.jsonc)
 ├── desktop/                  Electron + React: overlay, pet, bubble, animation
-├── agent/                    Python: finds controls on screen (UI Automation + optional AI)
+├── agent/                    Python: finds controls on screen (UI Automation + optional AI),
+│                             speech-to-text, and keyhook.py (the hold-L key helper)
 ├── tools/                    helpers for making pets and spritesheets
 └── docs/                     CUSTOMIZING.md, PROTOCOL.md
 ```
@@ -58,7 +59,8 @@ He appears in the bottom-right corner. Then:
 | Click him, or press **Ctrl+Shift+Space** | Chat bubble opens. Type "where is the sort button?" |
 | Drag him | Moves him; he falls to the taskbar when dropped |
 | Right-click him (or the tray icon) | Tutorials, customize, testing tools, quit |
-| **Ctrl+Shift+X** | Stop guiding |
+| Hold **L**, talk, let go | Ask out loud (see "Talk to him") |
+| **Ctrl+Shift+X** | Stop guiding (also cancels listening) |
 | **Ctrl+Shift+P** | Points at your mouse cursor (DPI test) |
 
 Before asking, click into the app you want help with. He remembers the last
@@ -79,7 +81,7 @@ python cli.py --elements                 :: lists what accessibility sees (3 s t
 python cli.py "where is the new folder button"
 python cli.py --tutorial explorer-new-folder
 python cli.py --mock "sort"              :: fake screen, works anywhere
-pytest                                   :: 62 unit tests
+pytest                                   :: unit tests (fake screen, fake mic, fake keyboard)
 ```
 
 `--elements` is the most useful command in this project. Run it against
@@ -100,6 +102,53 @@ Then right-click him > Tutorials > Make a new folder.
 
 **Debug views:** right-click > Testing > Toggle debug HUD, Open log file
 (`logs/little-guy.log` has Python output too), Open DevTools.
+
+## Talk to him (hold L)
+
+Hold **L**, say what you need, let go. Little Guy turns into a listening
+panel in the middle of your screen, shows the words as he hears them, then
+shrinks back and answers exactly as if you'd typed it: pointing, lessons,
+drawings and all. Until you've tried it, he now and then turns into an L key
+and a microphone as a reminder.
+
+| Do this | What happens |
+|---|---|
+| Tap L | Types "l", as always |
+| Hold L (about a third of a second) | He starts listening; the waveform moves with your voice |
+| Let go | He sends it and starts thinking |
+| Esc while holding | Never mind: nothing is sent |
+| **Edit** on his thinking bubble | Fix a misheard word and send it typed |
+
+**Where L doesn't trigger (it just types):** with Shift/Ctrl/Alt/Win held,
+in the middle of fast typing, in Little Guy's own chat box, in apps running
+as Administrator (Windows doesn't allow it), in full-screen apps and games,
+Remote Desktop, Chinese/Japanese/Korean input, with Sticky Keys or Filter
+Keys on, while he's asking you to Allow something, and in apps listed in
+`voice.passThroughApps`. In a text box you need to hold a little longer.
+
+**Or just say his name.** "Little Guy, where's the export button?" works
+without the key, and so do "hey", "yo", "dude", "bro", "dog" and "little
+dude" at the start of what you say. "Hey Little Guy" on its own gets a "Yes?"
+and he waits for the question. After he answers a spoken question, you can ask
+a follow-up for 8 seconds without his name. He sends the question when you
+pause, and "never mind" or Esc cancels. This is opt-in: he asks once, because
+the microphone then stays on while he runs (Windows shows the mic icon). It
+pauses during calls, full-screen apps and the lock screen. Turn it on or off
+with right-click > Listen for my name. He wakes only when what you say
+*starts* with a wake word, so "who's that little guy?" leaves him alone, but
+"Hey, are you coming to dinner?" said to a person wakes him too. Details:
+`specs/v3-voice-interaction/WAKE_WORD.md`.
+
+**Privacy:** with push-to-talk, the microphone is on only while you hold the
+key, and the panel is always visible while it is. Speech becomes text on this computer
+(no account needed); audio is never saved. The text is treated like a typed
+question (it goes to the AI and into History).
+
+**Setup:** `setup.bat` installs the speech engine and downloads its model
+once. If Windows blocks the mic: Settings > Privacy & security > Microphone >
+"Let desktop apps access your microphone". Settings live under `"voice"` in
+`customize/settings.jsonc`. For usability sessions: right-click > Testing >
+Reset voice onboarding. Spec and test plan: `specs/v3-voice-interaction/`.
 
 ## Ask him anything (assistant mode)
 
@@ -168,5 +217,10 @@ Short version (full guide in [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)):
 | Can't click things under the overlay | Shouldn't happen; if it does, Ctrl+Shift+X then report it. Apps running as Administrator ignore Electron's click-through forwarding. |
 | Not visible in screen share / recording | `overlay.excludeFromCapture` is on. Set it to `false` while recording. |
 | A hotkey doesn't work | Another app owns it; the log says which. Change it in settings.jsonc. |
+| Holding L does nothing | HUD (right-click > Testing) shows `voice off (...)` with the reason. Run setup.bat for the speech engine. Not in Administrator windows or full-screen apps (by design). |
+| "I can't hear you" | Windows Settings > Privacy & security > Microphone: turn on "Let desktop apps access your microphone". |
+| Holding L in an app needs to stay that app's | Add its process name to `voice.passThroughApps`. |
+| He wakes up when I'm talking to someone else | That's the short wake words ("hey", "yo", "dude"...). Remove them from `voice.wake.words`, or turn it off: right-click > Listen for my name. |
+| Saying his name does nothing | HUD shows `name: ...` with the state: not asked yet, paused (another app has the mic, full screen, locked) or off. Start with "Little Guy" or a word plus a question; a lone "hey" is less reliable. |
 
 The roadmap and test checklist are in [ROADMAP.md](ROADMAP.md).

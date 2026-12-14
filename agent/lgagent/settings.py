@@ -34,6 +34,14 @@ DEFAULTS: dict[str, Any] = {
         "drawing": True,  # let the AI circle things on screen and sketch diagrams
         "summaryItemsPerSource": 3,  # day summaries: items per source before "+N more"
     },
+    "voice": {  # Electron sends "voice" > "recognition" from settings.jsonc (plus "enabled")
+        "enabled": True,
+        "engine": "auto",  # "auto" (first local engine installed) | "sherpa" | "moonshine" | "faster-whisper" | "openai"
+        "model": "",  # empty = the engine's recommended English model
+        "finalModel": "moonshine-base-en",  # sherpa: accurate re-read on release ("none" to skip)
+        "language": "en",
+        "vocabulary": ["Little Guy", "Figma", "Blender", "File Explorer", "Brightspace"],
+    },
     "contextFile": None,  # customize/context.md (Electron sends the path)
     "connectionsFile": None,  # customize/connections.jsonc
 }

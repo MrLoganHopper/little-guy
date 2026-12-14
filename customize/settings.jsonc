@@ -66,7 +66,24 @@
     "guess": ["I think it might be this one."],
     "notFound": ["I couldn't find that one.", "Hmm, I don't see it."],
     "error": ["Oops, something went wrong."],
-    "done": ["Nice work!", "You did it!"]
+    "done": ["Nice work!", "You did it!"],
+    // Talking to him (hold L)
+    "listening": ["Listening...", "Go on, I'm listening..."],
+    "listeningNoPartials": ["I'm all ears..."],   // when the speech engine can't show words live
+    "wrappingUp": ["Wrapping up..."],              // 5 seconds before the time limit
+    "gotIt": ["Got it...", "Okay..."],
+    "cancelled": ["Okay, never mind."],
+    "didntHear": ["I didn't catch that. Hold L and talk to me, or click me to type."],
+    "micDenied": ["I can't hear you. Microphone access is off for desktop apps in Windows settings."],
+    "micMissing": ["I can't find a microphone. You can still type to me."],
+    "sttFailed": ["My ears glitched. Try again, or type it."],
+    "voiceOff": ["Voice isn't set up yet. Run setup.bat, or type to me."],
+    "voiceHint": ["Hold L to talk to me!"],        // caption the very first time he turns into the L key
+    "voiceTip": "Tip: hold L to talk instead",     // under the chat box until you've talked to him once
+    "wakeAck": ["Yes?", "Hm?", "What's up?"],      // you only said his name: he waits for the question
+    "wakeAsk": "Want me to listen for my name? Then you can just say \"Little Guy\" (or \"hey\", \"yo\", \"dude\") and ask. Your microphone stays on while I run, and what you say stays on this computer.",
+    "wakeOn": ["Okay! Say my name and I'll listen.", "Got it. Just say \"Little Guy\"."],
+    "wakeOff": ["Okay, I won't listen for my name. Hold L to talk to me."]
   },
 
   // ---- Keyboard shortcuts (work from any app) --------------------------------
@@ -75,7 +92,61 @@
     "openChat": "Control+Shift+Space",
     "stop": "Control+Shift+X",
     "pointAtCursor": "Control+Shift+P",  // DPI test: he should land exactly on your mouse
-    "circleToAsk": "Control+Shift+D"     // draw around something on screen, then ask about it
+    "circleToAsk": "Control+Shift+D",    // draw around something on screen, then ask about it
+    "voiceToggle": ""                    // optional: press once to talk, again to send (e.g. "Control+Shift+L")
+  },
+
+  // ---- Talk to him: hold L, speak, let go ------------------------------------
+  // A quick tap of L still types "l". Holding it opens his listening panel.
+  // L never triggers in: Little Guy's own chat box, apps run as Administrator,
+  // full-screen apps and games, Remote Desktop, Chinese/Japanese/Korean input,
+  // or with Sticky Keys / Filter Keys on. Esc while holding cancels.
+  // Privacy: the mic is open only while you hold the key, speech is turned
+  // into text on this computer, and audio is never saved.
+  "voice": {
+    "enabled": true,               // false: L always types normally, no hint
+    "key": "L",                    // the letter you hold
+    "holdMs": 300,                 // hold this long to start talking (shorter = it's a tap)
+    "holdMsInTextFields": 400,     // ...when a text box has the cursor (0 = never listen while typing in a box)
+    "burstGateMs": 250,            // an L typed this soon after another key is always just a letter
+    "altKey": "",                  // extra trigger, never swallowed: "" (off) or "RightCtrl"
+    "passThroughApps": ["Photoshop.exe"], // apps where holding L must stay theirs
+    "maxSeconds": 30,              // longest you can talk in one go (a heads-up 5 s before)
+    "showTip": true,               // the "hold L" tip under the chat box until you've used it
+    "hint": {
+      "enabled": true,             // he turns into an L key + microphone now and then until you try it
+      "firstAfterMs": 60000,       // first time: after a minute of him being idle
+      "backoffMinutes": [5, 15, 30], // then less and less often
+      "maxPerSession": 4
+    },
+    "recognition": {
+      // "auto": the speech engine setup.bat installed (sherpa-onnx; runs on this computer,
+      // on regular and ARM Windows). "openai": sends audio to OpenAI instead (needs OPENAI_API_KEY).
+      "engine": "auto",            // "auto" | "sherpa" | "moonshine" | "faster-whisper" | "openai"
+      "model": "",                 // empty = recommended (live words: "zipformer-en-2023-06-26")
+      // Re-reads the whole sentence when you let go: much better with names like Figma.
+      // "moonshine-base-en" (best) | "moonshine-tiny-en" (smaller, faster) | "none" (live words only)
+      "finalModel": "moonshine-base-en",
+      "language": "en",
+      "vocabulary": ["Little Guy", "Figma", "Blender", "File Explorer", "Brightspace"] // names he should expect to hear
+    },
+
+    // Listen for my name: start what you say with a wake word instead of holding L.
+    // "Little Guy, where's the export button?" / "Yo, how do I undo?" / "Hey." (then he says "Yes?")
+    // He asks once before turning this on, because the microphone then stays on while he runs
+    // (Windows shows the mic icon). What you say stays on this computer. Turn it on or off any
+    // time: right-click him > "Listen for my name". It pauses during calls, full-screen apps,
+    // presentations and the lock screen. Say "never mind" or press Esc to cancel.
+    "wake": {
+      "enabled": true,                 // false: never offer it
+      // He wakes only when what you say STARTS with one of these. Short everyday words
+      // ("hey", "yo", "dude", "bro", "dog") also wake him when you say them to a person
+      // ("Hey, are you coming to dinner?"). Remove them if that happens too often.
+      "words": ["little guy", "little dude", "dude", "bro", "hey", "dog"],
+      "followUpSeconds": 8,            // after an answer, a follow-up question needs no name (0 = off)
+      "endOfSpeechMs": 1000,           // this much quiet after you speak sends the question
+      "waitAfterNameMs": 6000          // just "Little Guy?": how long he waits for the question
+    }
   },
 
   // ---- Drawing: circles and arrows on your screen, whiteboard diagrams -------

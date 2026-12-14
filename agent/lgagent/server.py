@@ -59,6 +59,17 @@ class RequestContext:
             if not self._finished:
                 self._send(msg)
 
+    def event(self, kind: str, **fields: Any) -> None:
+        """A streaming, non-terminal event for this request (voice levels, live text).
+
+        Sent as {"id", "type": "voice", "event": kind, ...}; dropped after the
+        request has finished, exactly like status().
+        """
+        msg: dict[str, Any] = {"id": self.id, "type": "voice", "event": kind, **fields}
+        with self._lock:
+            if not self._finished:
+                self._send(msg)
+
     def confirm(self, text: str, timeout: float = 180.0, **details: Any) -> Approval:
         """Ask the user to approve something. Blocks until they answer.
 

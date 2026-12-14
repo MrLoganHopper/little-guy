@@ -47,6 +47,16 @@ export class Conductor {
   private verifying = false
   /** Why the last check failed; shown with the step when it's pointed at again. */
   private pendingHint: string | null = null
+  /** The question being answered was spoken (hold L), not typed. */
+  private askedByVoice = false
+  /** A permission question (Allow / Don't allow) is waiting for the user. */
+  private confirmOpen = false
+  /** VoiceController pauses push-to-talk while a permission question is up. */
+  onConfirmChange: ((open: boolean) => void) | null = null
+  /** Voice status for the debug HUD. */
+  voiceDescribe: (() => string) | null = null
+  /** An answer is on screen. `byVoice`: the question was spoken (VoiceController listens for a follow-up). */
+  onAnswered: ((byVoice: boolean) => void) | null = null
 
   constructor(
     private agent: AgentBridge,
@@ -58,6 +68,7 @@ export class Conductor {
       if (ev.type === 'status') this.onStatus(ev)
       if (ev.type === 'confirm') {
         log('confirm', ev.text, ev.canRemember ? `(can remember ${ev.action})` : '')
+        this.setConfirmOpen(true)
         this.overlays.toPet({
           kind: 'confirm',
           confirmId: ev.confirmId,
@@ -72,24 +83,36 @@ export class Conductor {
     agent.on('state', () => this.pushHud())
   }
 
+  private setConfirmOpen(open: boolean): void {
+    if (this.confirmOpen === open) return
+    this.confirmOpen = open
+    this.onConfirmChange?.(open)
+  }
+
   private get p() {
     return this.getSettings().personality
   }
 
   pushHud(): void {
     const a = this.agent
-    const agentText = a.ready ? `${a.ready.adapter} | dpi ${a.ready.dpi} | ai ${a.ready.ai}` : a.state
+    const voice = this.voiceDescribe ? ` | voice ${this.voiceDescribe()}` : ''
+    const agentText = a.ready ? `${a.ready.adapter} | dpi ${a.ready.dpi} | ai ${a.ready.ai}${voice}` : a.state
     this.overlays.hud({ agent: agentText, lastEvent: this.lastEvent })
   }
 
   // ----- user actions ------------------------------------------------------
-  /** `focus`: the area the user circled, physical px (circle to ask). */
-  ask(text: string, focus?: Rect): void {
+  /**
+   * `focus`: the area the user circled, physical px (circle to ask).
+   * `source: 'voice'`: the question was spoken; history records it and the
+   * thinking bubble offers Edit next to Cancel.
+   */
+  ask(text: string, focus?: Rect, opts: { source?: 'typed' | 'voice' } = {}): void {
     const quietMs = this.getSettings().agent.assistant.memoryMinutes * 60_000
     if (this.lastAskAt && Date.now() - this.lastAskAt > quietMs) this.topic++ // Python forgot it too
     this.lastAskAt = Date.now()
     this.asked = text
     this.pendingQuestion = text
+    this.askedByVoice = opts.source === 'voice'
     void this.run('ask', focus ? { text, focus: { bounds: focus } } : { text })
   }
 
@@ -148,6 +171,8 @@ export class Conductor {
   }
 
   stop(): void {
+    this.setConfirmOpen(false)
+    this.askedByVoice = false
     this.asked = null
     this.pendingQuestion = null
     this.currentStep = null
@@ -188,6 +213,7 @@ export class Conductor {
   }
 
   confirmReply(confirmId: string, approved: boolean, remember = false): void {
+    this.setConfirmOpen(false)
     log('confirm', `${confirmId}: ${approved ? (remember ? 'always allowed' : 'allowed') : 'declined'}`)
     this.agent.notify({ type: 'confirm.reply', confirmId, approved, remember: approved && remember })
     if (approved && remember) setTimeout(() => void this.refreshPermissions(), 1500)
@@ -244,14 +270,20 @@ export class Conductor {
   private onStatus(ev: StatusEvent): void {
     const lines = (this.p as unknown as Record<string, string[]>)[ev.state] ?? this.p.thinking
     const tutorial = this.inTutorial && this.currentStep ? { ...this.currentStep, checking: this.verifying } : undefined
-    this.overlays.toPet({ kind: 'status', state: ev.state, text: ev.text ?? pick(lines, '...'), asked: this.asked ?? undefined, tutorial })
+    const voice = this.askedByVoice && this.asked ? { transcript: this.asked } : undefined
+    this.overlays.toPet({ kind: 'status', state: ev.state, text: ev.text ?? pick(lines, '...'), asked: this.asked ?? undefined, tutorial, voice })
   }
 
   private onTerminal(ev: TerminalEvent): void {
+    this.setConfirmOpen(false)
+    const byVoice = this.askedByVoice
     if (this.pendingQuestion !== null) {
-      const entry = entryFor(this.pendingQuestion, ev, this.topic)
+      const entry = entryFor(this.pendingQuestion, ev, this.topic, new Date(), this.askedByVoice ? 'voice' : undefined)
       if (entry) appendHistory(entry)
-      if (ev.type !== 'cancelled') this.pendingQuestion = null
+      if (ev.type !== 'cancelled') {
+        this.pendingQuestion = null
+        this.askedByVoice = false
+      }
     }
     if (ev.type === 'cancelled') return
     if (ev.type === 'error') {
@@ -262,6 +294,7 @@ export class Conductor {
       return
     }
     this.onResult(ev)
+    this.onAnswered?.(byVoice)
   }
 
   private onResult(ev: ResultEvent): void {

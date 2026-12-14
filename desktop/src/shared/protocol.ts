@@ -63,6 +63,35 @@ export type AgentRequestType =
   | 'watch.click'
   | 'chatgpt.signin'
   | 'chatgpt.signout'
+  | 'voice.listen'
+
+/** Streaming events of a voice.listen request (not terminal). */
+export type VoiceEvent =
+  | { id: string; type: 'voice'; event: 'started'; sampleRate: number; engine: string; streaming: boolean; cloud?: boolean }
+  | { id: string; type: 'voice'; event: 'level'; rms: number; peak: number }
+  | { id: string; type: 'voice'; event: 'partial'; stable: string; tail: string; rev: number }
+
+/** Sent (without an id) when he hears his name. Electron answers with voice.listen {wake: true}. */
+export interface VoiceWakeEvent {
+  type: 'voice_wake'
+  /** The wake word used ("" for a follow-up right after an answer). */
+  word: string
+  /** Only the name was said: wait for the question. */
+  bare: boolean
+  follow: boolean
+}
+
+/** Sent (without an id) when listening for the name turns on, pauses or stops. */
+export interface VoiceWakeStatusEvent {
+  type: 'voice_wake_status'
+  status: string
+}
+
+/** Sent (without an id) when the speech engine finishes loading or fails. */
+export interface VoiceStatusEvent {
+  type: 'voice_status'
+  voice: string
+}
 
 export type AgentStatusState = 'searching' | 'thinking' | 'looking' | 'working' | 'waiting'
 
@@ -139,10 +168,20 @@ export interface ReadyEvent {
   adapter: string
   dpi: string
   ai: string
+  /** Speech engine name, or "off (reason)". */
+  voice?: string
 }
 
 export type TerminalEvent = ResultEvent | ErrorEvent | CancelledEvent
-export type AgentEvent = StatusEvent | ConfirmEvent | TerminalEvent | ReadyEvent
+export type AgentEvent =
+  | StatusEvent
+  | ConfirmEvent
+  | TerminalEvent
+  | ReadyEvent
+  | VoiceEvent
+  | VoiceStatusEvent
+  | VoiceWakeEvent
+  | VoiceWakeStatusEvent
 
 export function isTerminal(ev: AgentEvent): ev is TerminalEvent {
   return ev.type === 'result' || ev.type === 'error' || ev.type === 'cancelled'

@@ -2,7 +2,7 @@
 // Keep it narrow: the page can ask for things, it can't run Node code.
 
 import { contextBridge, ipcRenderer } from 'electron'
-import type { HudInfo, LittleGuyApi, OverlayConfig, PetCommand } from '../shared/ipc'
+import type { HudInfo, LittleGuyApi, OverlayConfig, PetCommand, VoiceUiCommand } from '../shared/ipc'
 
 const api: LittleGuyApi = {
   onConfig: (cb) => {
@@ -27,7 +27,12 @@ const api: LittleGuyApi = {
   confirmReply: (confirmId, approved, remember) => ipcRenderer.send('lg:confirm', confirmId, approved, remember === true),
   openLink: (url) => ipcRenderer.send('lg:open', url),
   resetConversation: () => ipcRenderer.send('lg:reset'),
-  historyList: () => ipcRenderer.invoke('lg:history')
+  historyList: () => ipcRenderer.invoke('lg:history'),
+  onVoice: (cb) => {
+    ipcRenderer.on('lg:voice', (_e, cmd: VoiceUiCommand) => cb(cmd))
+  },
+  voiceAction: (id, text) => ipcRenderer.send('lg:voiceAction', id, typeof text === 'string' ? text : undefined),
+  hintShown: (withCaption) => ipcRenderer.send('lg:hintShown', withCaption === true)
 }
 
 contextBridge.exposeInMainWorld('littleGuy', api)

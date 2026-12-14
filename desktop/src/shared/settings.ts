@@ -5,6 +5,42 @@ import type { Ink } from './drawing'
 
 export type MovementStyle = 'walk' | 'fly' | 'teleport'
 
+/** Push-to-talk (hold L). See specs/v3-voice-interaction/SPEC.md section 8. */
+export interface VoiceSettings {
+  enabled: boolean
+  /** Letter key held to talk. */
+  key: string
+  holdMs: number
+  /** Hold needed while a text field has the caret. 0 = never listen while typing in a field. */
+  holdMsInTextFields: number
+  burstGateMs: number
+  /** "" (off) or "RightCtrl": an extra trigger that is watched but never swallowed. */
+  altKey: string
+  /** Process names where L is never intercepted. */
+  passThroughApps: string[]
+  maxSeconds: number
+  /** "Tip: hold L to talk instead" under the chat box until voice is first used. */
+  showTip: boolean
+  hint: { enabled: boolean; firstAfterMs: number; backoffMinutes: number[]; maxPerSession: number }
+  /** Sent to the Python agent. */
+  recognition: { engine: string; model: string; finalModel: string; language: string; vocabulary: string[] }
+  /** Listen for my name: say "Little Guy" (or another wake word) instead of holding L. */
+  wake: WakeSettings
+}
+
+export interface WakeSettings {
+  /** Offer it (he asks once before turning the microphone on). false = never listen for the name. */
+  enabled: boolean
+  /** Said at the start of what you say: "Little Guy, where is...", "Yo, how do I...". */
+  words: string[]
+  /** After he answers a spoken question, listen this long for a follow-up without the name. 0 = off. */
+  followUpSeconds: number
+  /** Hands-free: this much quiet after you speak sends the question. */
+  endOfSpeechMs: number
+  /** Only the name was said ("Little Guy?"): wait this long for the question. */
+  waitAfterNameMs: number
+}
+
 export interface Settings {
   pet: {
     name: string
@@ -58,6 +94,24 @@ export interface Settings {
     notFound: string[]
     error: string[]
     done: string[]
+    listening: string[]
+    listeningNoPartials: string[]
+    wrappingUp: string[]
+    gotIt: string[]
+    cancelled: string[]
+    didntHear: string[]
+    micDenied: string[]
+    micMissing: string[]
+    sttFailed: string[]
+    voiceOff: string[]
+    voiceHint: string[]
+    voiceTip: string
+    /** Only his name was said: the panel heading while he waits for the question. */
+    wakeAck: string[]
+    /** Asked once, before the microphone stays on to listen for his name. */
+    wakeAsk: string
+    wakeOn: string[]
+    wakeOff: string[]
   }
   draw: {
     enabled: boolean
@@ -76,10 +130,13 @@ export interface Settings {
     stop: string
     pointAtCursor: string
     circleToAsk: string
+    /** Optional: press once to start listening, again to send (for when holding L can't work). */
+    voiceToggle: string
   }
   overlay: {
     excludeFromCapture: boolean
   }
+  voice: VoiceSettings
   agent: {
     python: string
     timeoutMs: number
@@ -140,7 +197,25 @@ export const DEFAULT_SETTINGS: Settings = {
     guess: ['I think it might be this one.'],
     notFound: ["I couldn't find that one.", 'Hmm, I don\'t see it.'],
     error: ['Oops, something went wrong.'],
-    done: ['Nice work!', 'You did it!']
+    done: ['Nice work!', 'You did it!'],
+    listening: ['Listening...', "Go on, I'm listening..."],
+    listeningNoPartials: ["I'm all ears..."],
+    wrappingUp: ['Wrapping up...'],
+    gotIt: ['Got it...', 'Okay...'],
+    cancelled: ['Okay, never mind.'],
+    didntHear: ["I didn't catch that. Hold L and talk to me, or click me to type."],
+    micDenied: ["I can't hear you. Microphone access is off for desktop apps in Windows settings."],
+    micMissing: ["I can't find a microphone. You can still type to me."],
+    sttFailed: ['My ears glitched. Try again, or type it.'],
+    voiceOff: ["Voice isn't set up yet. Run setup.bat, or type to me."],
+    voiceHint: ['Hold L to talk to me!'],
+    voiceTip: 'Tip: hold L to talk instead',
+    wakeAck: ['Yes?', 'Hm?', "What's up?"],
+    wakeAsk:
+      'Want me to listen for my name? Then you can just say "Little Guy" (or "hey", "yo", "dude") and ask. ' +
+      'Your microphone stays on while I run, and what you say stays on this computer.',
+    wakeOn: ["Okay! Say my name and I'll listen.", 'Got it. Just say "Little Guy".'],
+    wakeOff: ['Okay, I won\'t listen for my name. Hold L to talk to me.']
   },
   draw: {
     enabled: true,
@@ -158,9 +233,36 @@ export const DEFAULT_SETTINGS: Settings = {
     openChat: 'Control+Shift+Space',
     stop: 'Control+Shift+X',
     pointAtCursor: 'Control+Shift+P',
-    circleToAsk: 'Control+Shift+D'
+    circleToAsk: 'Control+Shift+D',
+    voiceToggle: ''
   },
   overlay: { excludeFromCapture: true },
+  voice: {
+    enabled: true,
+    key: 'L',
+    holdMs: 300,
+    holdMsInTextFields: 400,
+    burstGateMs: 250,
+    altKey: '',
+    passThroughApps: ['Photoshop.exe'],
+    maxSeconds: 30,
+    showTip: true,
+    hint: { enabled: true, firstAfterMs: 60000, backoffMinutes: [5, 15, 30], maxPerSession: 4 },
+    recognition: {
+      engine: 'auto',
+      model: '',
+      finalModel: 'moonshine-base-en',
+      language: 'en',
+      vocabulary: ['Little Guy', 'Figma', 'Blender', 'File Explorer', 'Brightspace']
+    },
+    wake: {
+      enabled: true,
+      words: ['little guy', 'little dude', 'dude', 'bro', 'yo', 'hey', 'dog'],
+      followUpSeconds: 8,
+      endOfSpeechMs: 1000,
+      waitAfterNameMs: 6000
+    }
+  },
   agent: {
     python: '',
     timeoutMs: 60000,

@@ -7,8 +7,6 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { EventEmitter } from 'events'
-import { existsSync } from 'fs'
-import { join } from 'path'
 import { createInterface } from 'readline'
 import {
   isTerminal,
@@ -19,6 +17,7 @@ import {
 } from '../shared/protocol'
 import { log } from './log'
 import { paths } from './paths'
+import { pythonCandidates } from './python'
 
 interface Pending {
   timer: NodeJS.Timeout
@@ -55,19 +54,7 @@ export class AgentBridge extends EventEmitter {
   }
 
   private candidates(): Candidate[] {
-    const list: Candidate[] = []
-    if (this.opts.python) list.push({ cmd: this.opts.python, args: [] })
-    const venv =
-      process.platform === 'win32'
-        ? join(paths.agent, '.venv', 'Scripts', 'python.exe')
-        : join(paths.agent, '.venv', 'bin', 'python')
-    if (existsSync(venv)) list.push({ cmd: venv, args: [] })
-    if (process.platform === 'win32') {
-      list.push({ cmd: 'python', args: [] }, { cmd: 'py', args: ['-3'] })
-    } else {
-      list.push({ cmd: 'python3', args: [] }, { cmd: 'python', args: [] })
-    }
-    return list
+    return pythonCandidates(this.opts.python)
   }
 
   start(): void {
@@ -145,12 +132,29 @@ export class AgentBridge extends EventEmitter {
       log('agent', 'non-JSON on stdout (use stderr for logs):', line.slice(0, 200))
       return
     }
-    if (this.opts.logProtocol) log('agent<', line)
+    // Loudness readings arrive ~31 times a second while you talk: keep them out of the log.
+    if (this.opts.logProtocol && !(ev.type === 'voice' && ev.event === 'level')) log('agent<', line)
+    if (ev.type === 'voice_status') {
+      if (this.ready) this.ready = { ...this.ready, voice: ev.voice }
+      log('agent', `voice: ${ev.voice}`)
+      this.emit('voiceStatus', ev.voice)
+      return
+    }
+    if (ev.type === 'voice_wake') {
+      this.emit('voiceWake', ev)
+      return
+    }
+    if (ev.type === 'voice_wake_status') {
+      log('agent', `listen for my name: ${ev.status}`)
+      this.emit('wakeStatus', ev.status)
+      return
+    }
     if (ev.type === 'ready') {
       this.ready = ev
       this.state = 'ready'
-      log('agent', `ready: adapter=${ev.adapter} dpi=${ev.dpi} ai=${ev.ai} python=${ev.python}`)
+      log('agent', `ready: adapter=${ev.adapter} dpi=${ev.dpi} ai=${ev.ai} voice=${ev.voice ?? '?'} python=${ev.python}`)
       this.emit('state', this.state)
+      this.emit('voiceStatus', ev.voice ?? 'off (agent too old)')
       return
     }
     if (isTerminal(ev)) {

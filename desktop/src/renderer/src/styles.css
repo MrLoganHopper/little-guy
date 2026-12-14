@@ -499,3 +499,86 @@ html.is-preview #root {
   font-size: 14px;
   pointer-events: none;
 }
+
+/* ----- push-to-talk panel (hold L) -------------------------------------------
+   Little Guy turns into this card while you talk. Nothing in it is clickable,
+   so the overlay stays click-through and your app keeps the keyboard. */
+
+.voice-panel {
+  position: absolute;
+  box-sizing: border-box;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.voice-frame {
+  position: absolute;
+  overflow: visible;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.12));
+}
+
+.voice-content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 24px 14px;
+  box-sizing: border-box;
+}
+
+.voice-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--draw-font);
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.voice-cloud {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
+/* Three lines, newest at the bottom; older lines slide up under a fade. */
+.voice-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  margin: 6px 0 4px;
+  font-size: 20px;
+  line-height: 1.4;
+  max-height: calc(1.4em * 3);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 0.9em);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 0.9em);
+}
+.voice-text .settled { color: var(--bubble-text); transition: color 0.15s; }
+.voice-text .tentative { color: var(--accent); opacity: 0.55; transition: opacity 0.15s, color 0.15s; }
+.voice-text.final .tentative { color: var(--bubble-text); opacity: 1; }
+.voice-text .waiting { color: var(--accent); opacity: 0.6; font-style: italic; }
+
+.voice-wave {
+  display: block;
+  flex: none;
+}
+
+/* For screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* "Tip: hold L to talk instead" under the chat box until voice is used once. */
+.bubble-tip {
+  margin-top: 6px;
+  font-size: 0.82em;
+  color: var(--accent);
+  opacity: 0.75;
+}

@@ -25,3 +25,14 @@ def isolated_permissions(tmp_path, monkeypatch):
     from lgagent import app
 
     monkeypatch.setattr(app, "DEFAULT_PERMISSIONS", tmp_path / "permissions.jsonc")
+
+
+@pytest.fixture(autouse=True)
+def no_real_speech_engines(monkeypatch):
+    """App tests never load real speech models (they take seconds and both CPU cores).
+
+    Voice tests use the fake engine; test_voice_engines checks the real ones on purpose.
+    """
+    from lgagent.voice import engines
+
+    monkeypatch.setattr(engines, "_importable", lambda module: False)

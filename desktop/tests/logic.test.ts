@@ -112,3 +112,20 @@ test('coords: circled areas go back to physical pixels on the right monitor', ()
   dipToPhysical(local, win)
   assert.ok(called, 'windows uses dipToScreenRect')
 })
+
+// ----- V3 voice ----------------------------------------------------------------------
+test('settings: voice defaults merge with a partial override', () => {
+  const s = deepMerge(DEFAULT_SETTINGS, { voice: { holdMs: 500, hint: { enabled: false } } })
+  assert.equal(s.voice.holdMs, 500)
+  assert.equal(s.voice.key, 'L')
+  assert.equal(s.voice.hint.enabled, false)
+  assert.equal(s.voice.hint.firstAfterMs, 60000)
+  assert.equal(s.voice.recognition.engine, 'auto')
+})
+
+test('pet: a pet without the hint animation falls back to wave', () => {
+  const p = normalizePet('t', { animations: { idle: { image: 'i.png' }, wave: { image: 'w.png' } } }, (f) => f)
+  assert.equal(resolveAnimation(p, 'hint'), 'wave')
+  const q = normalizePet('t', { animations: { idle: { image: 'i.png' } } }, (f) => f)
+  assert.equal(resolveAnimation(q, 'hint'), 'idle')
+})

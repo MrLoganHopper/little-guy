@@ -16,6 +16,10 @@ export interface MenuActions {
   setTextSize(size: TextSize): void
   openHistoryFile(): void
   clearHistory(): void
+  resetVoiceOnboarding(): void
+  playVoiceHint(): void
+  wakeListening(): boolean
+  setWakeListening(on: boolean): void
 }
 
 export function buildMenu(conductor: Conductor, actions: MenuActions, settings: Settings): Menu {
@@ -49,6 +53,13 @@ export function buildMenu(conductor: Conductor, actions: MenuActions, settings: 
     { label: 'Circle something to ask...', accelerator: settings.hotkeys.circleToAsk, click: actions.circleToAsk },
     { label: 'Tutorials', submenu: tutorialItems },
     { label: 'Stop guiding', accelerator: settings.hotkeys.stop, click: () => conductor.stop() },
+    {
+      label: 'Listen for my name ("Little Guy", "hey", "yo"...)',
+      type: 'checkbox',
+      checked: actions.wakeListening(),
+      enabled: settings.voice.enabled && settings.voice.wake.enabled,
+      click: (item) => actions.setWakeListening(item.checked)
+    },
     { type: 'separator' },
     {
       label: 'Connections',
@@ -85,6 +96,9 @@ export function buildMenu(conductor: Conductor, actions: MenuActions, settings: 
         { label: 'Open log file', click: () => void shell.openPath(join(paths.logs, 'little-guy.log')) },
         { label: 'Open history file', click: actions.openHistoryFile },
         { label: 'Clear chat history...', click: actions.clearHistory },
+        { type: 'separator' },
+        { label: 'Play voice hint now', click: actions.playVoiceHint },
+        { label: 'Reset voice onboarding (for a fresh test session)', click: actions.resetVoiceOnboarding },
         {
           label: 'Open DevTools (overlay)',
           click: () => BrowserWindow.getAllWindows()[0]?.webContents.openDevTools({ mode: 'detach' })

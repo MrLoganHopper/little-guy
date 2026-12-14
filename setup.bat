@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 
 echo.
-echo === 1/3  Python environment (agent\.venv) ===
+echo === 1/4  Python environment (agent\.venv) ===
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
 if not defined PY (where python >nul 2>nul && set "PY=python")
@@ -19,7 +19,21 @@ if not exist "agent\.venv\Scripts\python.exe" (
 "agent\.venv\Scripts\python.exe" -m pip install -r agent\requirements-dev.txt || goto :fail
 
 echo.
-echo === 2/3  API key file ===
+echo === 2/4  Voice: hold L to talk (optional) ===
+REM Speech is recognized on this computer. If this step fails, everything else still works.
+"agent\.venv\Scripts\python.exe" -m pip install -r agent\requirements-voice.txt
+if errorlevel 1 (
+  echo.
+  echo The voice packages didn't install, so holding L won't work yet. Everything else will.
+  echo Scroll up for the error and send it to whoever helps you with Little Guy.
+) else (
+  pushd agent
+  "..\agent\.venv\Scripts\python.exe" -m lgagent.voice --download
+  popd
+)
+
+echo.
+echo === 3/4  API key file ===
 if not exist "agent\.env" (
   copy "agent\.env.example" "agent\.env" >nul
   echo Created agent\.env. Paste your ANTHROPIC_API_KEY there later if you want AI help ^(optional^).
@@ -28,7 +42,7 @@ if not exist "agent\.env" (
 )
 
 echo.
-echo === 3/3  Desktop app (npm install) ===
+echo === 4/4  Desktop app (npm install) ===
 call "%~dp0scripts\find-node.bat"
 for /f "delims=" %%V in ('node -v 2^>nul') do echo Node.js %%V
 where npm >nul 2>nul || (

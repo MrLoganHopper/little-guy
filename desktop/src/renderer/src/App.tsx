@@ -12,6 +12,7 @@ import {
   type PointerEvent
 } from 'react'
 import { boundsOfPoints, placeBoard, type BoardPlacement, type Drawing, type Pt } from '@shared/drawing'
+import { canShowHint, nextHintDelay } from '@shared/hint'
 import type { Rect } from '@shared/geometry'
 import type { HudInfo, OverlayConfig, PetCommand } from '@shared/ipc'
 import { pick, type Settings } from '@shared/settings'
@@ -23,6 +24,7 @@ import { buildBoard, buildScreen, type BuiltBoard, type BuiltInk } from './draw/
 import { ScreenInk, UserInk } from './draw/ScreenInk'
 import { SketchPad } from './draw/SketchPad'
 import { Whiteboard } from './draw/Whiteboard'
+import { VoiceLayer, type VoiceLayerHandle, type VoiceOutcome } from './voice/VoiceLayer'
 
 const api = window.littleGuy
 let bubbleKey = 0
@@ -59,6 +61,7 @@ function themeVars(s: Settings): CSSProperties {
     '--font': t.font,
     '--font-size': `${t.fontSize}px`,
     '--bubble-bg': t.bubbleBackground,
+    '--draw-font': s.draw.font,
     '--bubble-text': t.bubbleText,
     '--accent': t.accent,
     '--accent-text': t.accentText,
@@ -99,6 +102,11 @@ export function App() {
   const focusRef = useRef<Rect | null>(null)
   /** The question a drawing answers, for "You asked: ..." on each beat. */
   const askedRef = useRef<string | undefined>(undefined)
+  /** Push-to-talk panel (hold L). */
+  const voiceRef = useRef<VoiceLayerHandle>(null)
+  /** Onboarding hint: awake idle time counted so far, and hints shown this run. */
+  const hintIdleMs = useRef(0)
+  const hintsThisSession = useRef(0)
   showRef.current = show
 
   cfgRef.current = cfg
@@ -238,6 +246,57 @@ export function App() {
     dismiss(false)
   }, [dismiss])
 
+  // ----- push-to-talk ----------------------------------------------------------
+  // Main says when; VoiceLayer draws the panel. Little Guy "becomes" the panel,
+  // so his idle life pauses and his bubbles close while it's up.
+  const onVoiceOpen = useCallback(() => {
+    const c = ctl.current
+    clearTimers()
+    setVisible(true)
+    setBubble(null)
+    setHighlight(null)
+    stopDrawing()
+    setUserInk(null)
+    setSketching(false)
+    focusRef.current = null
+    c?.setVoiceActive(true)
+  }, [stopDrawing])
+
+  const onVoiceClosed = useCallback((outcome: VoiceOutcome) => {
+    const c = ctl.current
+    if (!c) return
+    c.setVoiceActive(false)
+    // A fast answer may already have him walking or pointing: don't undo that.
+    const untouched = !c.moving && (c.state === 'idle' || c.state === 'think' || c.state === 'hint')
+    if (outcome === 'submit') {
+      c.setBusy(true)
+      if (untouched) c.setState('think') // the question is on its way: same as after typing
+    } else if (untouched) {
+      c.setState('idle')
+    }
+    updatePlacement()
+  }, [updatePlacement])
+
+  /** Little Guy turns into an L key and a microphone: "hold L to talk to me". */
+  const playHint = useCallback(() => {
+    const c = ctl.current
+    const conf = cfgRef.current
+    if (!c || !conf || voiceRef.current?.active) return
+    const withCaption = !(conf.voiceOnboarding?.captionShown ?? false)
+    c.touch()
+    c.setState('hint', true)
+    if (withCaption) {
+      showBubble({ mode: 'say', text: pick(conf.settings.personality.voiceHint, 'Hold L to talk to me!') })
+      updatePlacement()
+      if (hideTimer.current) window.clearTimeout(hideTimer.current)
+      hideTimer.current = window.setTimeout(() => {
+        setBubble((b) => (b?.mode === 'say' ? null : b))
+      }, 4000)
+    }
+    hintsThisSession.current += 1
+    api.hintShown(withCaption)
+  }, [updatePlacement])
+
   // ----- commands from main -------------------------------------------------
   const handle = useCallback(async (cmd: PetCommand) => {
     const conf = cfgRef.current
@@ -275,7 +334,11 @@ export function App() {
         c.touch()
         c.setState('wave', true)
         setHighlight(null)
-        showBubble({ mode: 'chat', text: pick(s.personality.greeting, 'Hi!') })
+        showBubble(
+          cmd.draft
+            ? { mode: 'chat', text: 'Fix it up, then press Enter.', draft: cmd.draft }
+            : { mode: 'chat', text: pick(s.personality.greeting, 'Hi!') }
+        )
         updatePlacement()
         api.focus()
         break
@@ -283,7 +346,7 @@ export function App() {
         c.setBusy(true)
         setHighlight(null)
         if (!c.moving) c.setState('think')
-        showBubble({ mode: 'status', text: cmd.text, asked: cmd.asked, tutorial: cmd.tutorial })
+        showBubble({ mode: 'status', text: cmd.text, asked: cmd.asked, tutorial: cmd.tutorial, voice: cmd.voice })
         break
       case 'point': {
         c.setBusy(true)
@@ -306,9 +369,18 @@ export function App() {
         const state = cmd.mood === 'happy' ? 'happy' : cmd.mood === 'confused' ? 'confused' : 'talk'
         c.setState(state, true)
         if (cmd.answer) setInConversation(true)
-        showBubble({ mode: 'say', text: cmd.text, tutorial: cmd.tutorial, mood: cmd.mood, answer: cmd.answer, asked: cmd.asked })
+        showBubble({
+          mode: 'say',
+          text: cmd.text,
+          tutorial: cmd.tutorial,
+          mood: cmd.mood,
+          answer: cmd.answer,
+          asked: cmd.asked,
+          actions: cmd.actions,
+          actionText: cmd.actionText
+        })
         updatePlacement()
-        if (!cmd.sticky && !(cmd.tutorial && !cmd.tutorial.finished)) autoHide(s.bubble.autoHideMs)
+        if (!cmd.sticky && !cmd.actions?.length && !(cmd.tutorial && !cmd.tutorial.finished)) autoHide(s.bubble.autoHideMs)
         break
       }
       case 'confirm':
@@ -357,6 +429,9 @@ export function App() {
         setInteractive(true, 'sketch')
         api.focus()
         break
+      case 'hint':
+        playHint()
+        break
       case 'clear':
         dismiss(true)
         break
@@ -369,6 +444,7 @@ export function App() {
   useEffect(() => {
     api.onConfig((next) => setCfg(next))
     api.onCommand((cmd) => void handleRef.current(cmd))
+    api.onVoice((cmd) => voiceRef.current?.command(cmd))
     api.onHud(setHud)
     api.ready()
   }, [])
@@ -384,7 +460,7 @@ export function App() {
         updatePlacement()
       }
       c.animator.onEnd = (name) => {
-        if (name === 'talk' || name === 'wave') c.setState('idle')
+        if (name === 'talk' || name === 'wave' || name === 'hint') c.setState('idle')
       }
       ctl.current = c
       const start = c.startPosition()
@@ -406,6 +482,46 @@ export function App() {
     const msg = cfg?.settingsError || cfg?.petError
     if (msg && visible) showBubble({ mode: 'say', text: msg, mood: 'confused' })
   }, [cfg?.settingsError, cfg?.petError, visible])
+
+  // ----- voice onboarding hint -----------------------------------------------------
+  // Counts only time when Little Guy is visible, awake and idle with nothing
+  // else going on; the schedule itself is in shared/hint.ts (SPEC FR-O1).
+  const bubbleOpen = bubble !== null
+  const bubbleOpenRef = useRef(bubbleOpen)
+  bubbleOpenRef.current = bubbleOpen
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
+  const playHintRef = useRef(playHint)
+  playHintRef.current = playHint
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const c = ctl.current
+      const conf = cfgRef.current
+      const ob = conf?.voiceOnboarding
+      if (!c || !conf || !ob || !visibleRef.current) return
+      const delay = nextHintDelay(
+        { discovered: ob.discovered, available: ob.available, shownThisSession: hintsThisSession.current, shownEver: ob.hintsShown },
+        conf.settings.voice.hint
+      )
+      if (delay === null) return
+      const idle = canShowHint({
+        state: c.state,
+        busy: c.isBusy,
+        moving: c.moving,
+        bubbleOpen: bubbleOpenRef.current,
+        dragging: drag.current !== null,
+        voiceActive: voiceRef.current?.active ?? false,
+        grounded: c.grounded
+      })
+      if (!idle) return
+      hintIdleMs.current += 1000
+      if (hintIdleMs.current >= delay) {
+        hintIdleMs.current = 0
+        playHintRef.current()
+      }
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [])
 
   // ----- click-through: only grab the mouse over interactive things --------
   // The overlay covers the whole screen. It catches the mouse only while the
@@ -630,6 +746,10 @@ export function App() {
               setInConversation(false)
               showBubble({ mode: 'chat', text: 'Fresh start! What do you need?' })
             }}
+            onVoiceAction={(id, text) => api.voiceAction(id, text)}
+            tip={
+              s.voice.showTip && cfg.voiceOnboarding?.available && !cfg.voiceOnboarding.discovered ? s.personality.voiceTip : undefined
+            }
             onTyped={() => {
               const c = ctl.current
               if (c && c.state === 'talk') window.setTimeout(() => c.state === 'talk' && c.setState('idle'), 400)
@@ -638,6 +758,16 @@ export function App() {
         )}
       </div>
 
+      <VoiceLayer
+        ref={voiceRef}
+        workArea={cfg.workArea}
+        accent={s.theme.accent}
+        paper={s.theme.bubbleBackground}
+        petBox={() => ctl.current?.rect() ?? null}
+        petSprite={() => spriteRef.current}
+        onOpen={onVoiceOpen}
+        onClosed={onVoiceClosed}
+      />
       {sketching && <SketchPad color={s.draw.sketchColor} onDone={(p) => void finishSketch(p)} onCancel={cancelSketch} />}
       {s.debug.showHud && <Hud info={hud} lines={hudLines} />}
     </div>

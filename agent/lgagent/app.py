@@ -25,6 +25,7 @@ from .platform import PlatformAdapter, Rect, get_adapter
 from .server import RequestContext, Server
 from .settings import Settings
 from .tutorials import Step, Tutorial, TutorialLibrary, TutorialSession, parse_check, scripted_rect
+from .voice import VoiceService, app_name
 
 AGENT_DIR = Path(__file__).resolve().parent.parent
 ROOT = AGENT_DIR.parent
@@ -44,6 +45,7 @@ class Agent:
         self.assistant = Assistant(self.settings, self.locator, self.connections, self.adapter, self.permissions)
         self.assistant.context_path = ROOT / "customize" / "context.md"
         self.assistant.lesson_starter = self.start_lesson
+        self.voice = VoiceService()
 
     def handlers(self) -> dict[str, Any]:
         return {
@@ -66,10 +68,12 @@ class Agent:
             "watch.click": self.watch_click,
             "chatgpt.signin": self.chatgpt_signin,
             "chatgpt.signout": self.chatgpt_signout,
+            "voice.listen": self.voice_listen,
         }
 
     def notifications(self) -> dict[str, Any]:
-        return {"configure": self.configure}
+        return {"configure": self.configure, "voice.stop": self.voice_stop,
+                "voice.wake": self.voice_wake, "voice.followup": self.voice_followup}
 
     # ----- notifications ------------------------------------------------
     def reload_env(self) -> None:
@@ -90,6 +94,11 @@ class Agent:
             self.assistant.context_path = Path(self.settings.get("contextFile"))
         self.connections.set_path(self.settings.get("connectionsFile") or str(ROOT / "customize" / "connections.jsonc"))
         self.permissions.set_path(self.settings.get("permissionsFile") or str(DEFAULT_PERMISSIONS))
+        voice = self.settings.get("voice") or {}
+        if voice.get("enabled") is False:
+            self.voice.set_status("off (disabled in settings)")
+        else:
+            self.voice.configure(voice)
         protocol.log(f"configured: ai={self.ai.describe()}, tutorials={list(self.tutorials.items)}, "
                      f"connections={[c.name for c in self.connections.connections]}")
 
@@ -117,6 +126,40 @@ class Agent:
         found = self.locator.find(text, ctx, role=role)
         assert found is not None
         return self._point(found)
+
+    def voice_listen(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
+        """Push-to-talk: record until voice.stop (or the cap), return the transcript.
+
+        Streams {"type": "voice"} events: started, level (~31 Hz), partial.
+        The microphone is open only inside this request (SPEC FR-P1).
+        """
+        extra = [app_name(str(msg.get("app") or ""))]
+        words = msg.get("vocabulary")
+        if isinstance(words, list):
+            extra += [str(w) for w in words]
+        return self.voice.listen(ctx.id, ctx.event, ctx.check,
+                                 max_seconds=float(msg.get("maxSeconds") or 30),
+                                 extra_vocabulary=[w for w in extra if w],
+                                 wake=msg.get("wake") is True,
+                                 endpoint_ms=int(msg.get("endpointMs") or 1000),
+                                 wait_ms=int(msg.get("waitMs") or 6000))
+
+    def voice_stop(self, msg: dict[str, Any]) -> None:
+        """The key was released: record the short tail, then finalize (no reply)."""
+        self.voice.stop(str(msg.get("target", "")))
+
+    def voice_wake(self, msg: dict[str, Any]) -> None:
+        """Turn "listen for my name" on or off: {"on": bool, "words": [...]} (no reply).
+
+        Electron sends on=true only with the user's consent and nothing pausing it.
+        """
+        words = msg.get("words")
+        self.voice.configure_wake(msg.get("on") is True,
+                                  [str(w) for w in words] if isinstance(words, list) else None)
+
+    def voice_followup(self, msg: dict[str, Any]) -> None:
+        """An answer to a spoken question just finished: {"seconds": 8} to listen for a follow-up."""
+        self.voice.follow_up(float(msg.get("seconds") or 0))
 
     def connections_status(self, msg: dict[str, Any], ctx: RequestContext) -> dict[str, Any]:
         ctx.status("working", "Checking your connections...")
@@ -392,7 +435,7 @@ def build_server(dpi_mode: str = "unknown", adapter: PlatformAdapter | None = No
     agent.adapter.start(int(parent) if parent and parent.isdigit() else None)
 
     server = Server(
-        max_workers=4,  # a click watcher and a confirm can wait while new questions run
+        max_workers=5,  # a click watcher, a confirm and a voice session can wait while new questions run
         handlers=agent.handlers(),
         notifications=agent.notifications(),
         send=send,
@@ -402,7 +445,14 @@ def build_server(dpi_mode: str = "unknown", adapter: PlatformAdapter | None = No
             "adapter": agent.adapter.name,
             "dpi": dpi_mode,
             "ai": agent.ai.describe(),
+            "voice": agent.voice.status,
         },
     )
+    # Engine loads finish in the background; tell Electron when they do.
+    agent.voice.on_status = lambda status: send({"type": "voice_status", "voice": status})
+    # Listen for my name: he heard his name (Electron opens the panel and calls voice.listen
+    # with "wake": true), and whether the listener is on, paused or off.
+    agent.voice.on_wake = lambda ev: send({"type": "voice_wake", **ev})
+    agent.voice.on_wake_status = lambda status: send({"type": "voice_wake_status", "status": status})
     server.agent = agent  # type: ignore[attr-defined]  (handy in tests and the CLI)
     return server

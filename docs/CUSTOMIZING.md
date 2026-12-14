@@ -52,6 +52,7 @@ preview), so start with one drawing and add more as you go.
 | `drag` | being dragged | idle |
 | `fall` | dropped, falling | drag |
 | `sleep` | nobody around for a while | idle |
+| `hint` | "hold L to talk" reminder: he turns into an L key and a microphone (play once, `"loop": false, "then": "idle"`) | wave |
 
 ### pet.json
 
@@ -204,3 +205,53 @@ If people ask for "trash" but the button says "Delete", add to `SYNONYMS` in
 ```
 
 Then `cd agent && pytest` to make sure nothing else changed.
+
+## Voice (hold L to talk)
+
+Everything is under `"voice"` in `settings.jsonc` (each option has a comment):
+
+- `holdMs` / `holdMsInTextFields`: how long L must be held before he
+  listens. Shorter feels snappier; longer means fewer accidental starts
+  while typing. `holdMsInTextFields: 0` turns voice off whenever a text box
+  has the cursor.
+- `passThroughApps`: process names (e.g. `"Photoshop.exe"`) where holding L
+  must stay the app's own shortcut.
+- `altKey: "RightCtrl"`: an extra trigger that is watched but never
+  swallowed, for places where L can't work.
+- `hint`: when the L-key reminder plays, and `showTip` for the line under
+  the chat box. Both stop for good after the first spoken question.
+  Right-click > Testing > Reset voice onboarding brings them back.
+- `recognition.engine`: `"auto"` uses the speech engine setup.bat installed
+  (on this computer). `"openai"` sends audio to OpenAI instead and needs
+  `OPENAI_API_KEY` in `agent/.env`. The default engine (sherpa-onnx) shows
+  live words from a fast model while you hold L, then a second model re-reads
+  the whole sentence when you let go.
+- `recognition.finalModel`: that second model. `"moonshine-base-en"` is the
+  most accurate, `"moonshine-tiny-en"` is smaller and faster, `"none"` keeps
+  the live words only. Models live in `agent/models` (not in git).
+- `recognition.vocabulary`: app and product names he should expect to hear.
+  Close mishearings get corrected to these spellings ("bright-faced" becomes
+  "Brightspace"). The app you're using is added automatically.
+
+### Listen for my name
+
+Under `"voice"` > `"wake"`. Instead of holding L, start what you say with one
+of his wake words: "Little Guy, where's the export button?", "Yo, how do I
+undo?", or just "Hey Little Guy" (he answers "Yes?" and waits).
+
+- He asks once before turning it on, because the microphone then stays on
+  while he runs. Right-click him > **Listen for my name** turns it on or off.
+- `words`: he wakes only when what you say *starts* with one of these.
+  Everyday words like "hey" or "dude" also wake him when you say them to a
+  person; remove them if that happens too often.
+- `followUpSeconds`: after he answers a spoken question, a follow-up needs no
+  name for this long (0 = off).
+- `endOfSpeechMs`, `waitAfterNameMs`: how long a pause sends the question, and
+  how long "Yes?" waits.
+- He pauses on his own during calls, full-screen apps, presentations and the
+  lock screen. Say "never mind" or press Esc to cancel.
+
+His listening lines (`listening`, `gotIt`, `didntHear`, `micDenied`, `wakeAck`, ...)
+are in `"personality"` like the rest of his words. The `hint` frames are in
+`customize/pets/little-guy/hint-*.svg` (placeholders: swap in your own art,
+same size and colors).

@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { HistoryEntry } from '@shared/history'
+import type { BubbleAction, VoiceActionId } from '@shared/ipc'
 import type { TutorialInfo } from '@shared/protocol'
 import { classifyLine } from '@shared/bubbleText'
 import { isSendKey } from '@shared/keys'
@@ -31,6 +32,14 @@ export interface BubbleState {
   asked?: string
   /** History mode: your recent questions and answers. */
   history?: HistoryEntry[]
+  /** A spoken question is being answered: offer Edit next to Cancel. */
+  voice?: { transcript: string }
+  /** Buttons on voice error bubbles (Open settings, Type instead, Send it...). */
+  actions?: BubbleAction[]
+  /** Text the action buttons hand back (the transcript). */
+  actionText?: string
+  /** Chat box starts with this text (Edit after a voice question). */
+  draft?: string
   key: number
 }
 
@@ -58,6 +67,9 @@ interface Props {
   onTyped?(): void
   onSkip(): void
   onReplay(): void
+  onVoiceAction(id: VoiceActionId, text?: string): void
+  /** Quiet line under the chat box ("Tip: hold L to talk instead"). */
+  tip?: string
 }
 
 const URL_RE = /(https?:\/\/[^\s<>"')\]]+)/g
@@ -160,8 +172,14 @@ export function Bubble(props: Props) {
 
   useEffect(() => {
     if (bubble.mode === 'chat') {
-      setDraft('')
-      const t = window.setTimeout(() => inputRef.current?.focus(), 30)
+      const start = bubble.draft ?? ''
+      setDraft(start)
+      const t = window.setTimeout(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(start.length, start.length)
+      }, 30)
       return () => window.clearTimeout(t)
     }
     return undefined
@@ -258,7 +276,14 @@ export function Bubble(props: Props) {
           aria-label="Ask Little Guy (Enter to send, Shift+Enter for a new line)"
         />
       )}
+      {bubble.mode === 'chat' && props.tip && <div className="bubble-tip">{props.tip}</div>}
       <div className="bubble-actions">
+        {bubble.mode === 'say' &&
+          bubble.actions?.map((a) => (
+            <button key={a.id} className={a.primary ? 'primary' : 'ghost'} onClick={() => props.onVoiceAction(a.id, bubble.actionText)}>
+              {a.label}
+            </button>
+          ))}
         {inTutorial && t.index > 0 && (
           <button className="ghost" onClick={props.onBack}>
             Back
@@ -325,6 +350,11 @@ export function Bubble(props: Props) {
               Allow
             </button>
           </>
+        )}
+        {!inTutorial && bubble.mode === 'status' && bubble.voice && (
+          <button className="ghost" title="Fix what I heard, then send it again" onClick={() => props.onVoiceAction('edit', bubble.voice?.transcript)}>
+            Edit
+          </button>
         )}
         {!inTutorial && bubble.mode === 'status' && (
           <button className="ghost" onClick={props.onStop}>

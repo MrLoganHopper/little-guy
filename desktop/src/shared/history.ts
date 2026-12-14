@@ -15,6 +15,8 @@ export interface HistoryEntry {
   a: string
   /** Bumped on New topic and after a quiet spell, so the panel can group conversations. */
   topic: number
+  /** Asked by voice (hold L) rather than typed. */
+  via?: 'voice'
 }
 
 export const HISTORY_DAYS = 7
@@ -26,9 +28,15 @@ function clip(text: string, max = MAX_TEXT): string {
 }
 
 /** What to remember about one question's final reply (null: nothing worth saving). */
-export function entryFor(question: string, ev: TerminalEvent, topic: number, now = new Date()): HistoryEntry | null {
+export function entryFor(
+  question: string,
+  ev: TerminalEvent,
+  topic: number,
+  now = new Date(),
+  via?: 'voice'
+): HistoryEntry | null {
   if (ev.type === 'cancelled') return null
-  const base = { t: now.toISOString(), q: clip(question, 1000), topic }
+  const base = { t: now.toISOString(), q: clip(question, 1000), topic, ...(via ? { via } : {}) }
   if (ev.type === 'error') return { ...base, kind: 'error', a: clip(ev.message) }
   const r = ev as ResultEvent
   const lesson = r.tutorial && !r.tutorial.finished ? r.tutorial : null

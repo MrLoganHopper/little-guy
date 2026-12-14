@@ -33,6 +33,8 @@ export class PetController {
   private lastActivity = performance.now()
   private wanderTimer: number | null = null
   private busy = false
+  /** The voice panel is open: no wandering, no naps, no hint. */
+  voiceActive = false
   /** Called whenever the pet comes to rest somewhere new. */
   onRest: ((x: number, y: number) => void) | null = null
 
@@ -115,6 +117,30 @@ export class PetController {
   setBusy(busy: boolean): void {
     this.busy = busy
     if (busy) this.touch()
+  }
+
+  get isBusy(): boolean {
+    return this.busy
+  }
+
+  get grounded(): boolean {
+    return Math.abs(this.y - this.groundY()) < 2
+  }
+
+  /** Little Guy's box on the overlay, for the morph into the voice panel. */
+  rect(): Rect {
+    return { x: this.x, y: this.y, width: this.pet.width, height: this.pet.height }
+  }
+
+  /** Push-to-talk started or ended: freeze idle life while the panel is up. */
+  setVoiceActive(active: boolean): void {
+    this.voiceActive = active
+    if (active) {
+      this.cancelMove()
+      this.setBusy(true)
+    } else {
+      this.setBusy(false)
+    }
   }
 
   // ----- movement ----------------------------------------------------------
@@ -246,7 +272,7 @@ export class PetController {
 
   private idleTick(): void {
     const b = this.settings.behavior
-    const idle = this.state === 'idle' && !this.busy && !this.moving
+    const idle = this.state === 'idle' && !this.busy && !this.moving && !this.voiceActive
     const since = performance.now() - this.lastActivity
     if (idle && b.sleepAfterMs > 0 && since > b.sleepAfterMs) {
       this.setState('sleep')

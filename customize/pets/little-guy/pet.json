@@ -136,6 +136,27 @@
       "fps": 6,
       "loop": false,
       "then": "idle"
+    },
+    "hint": {
+      "$comment": "Voice onboarding: he turns into an L key and a microphone (hold L to talk). Placeholder art: replace hint-*.svg with final drawings.",
+      "frames": [
+        { "file": "hint-1.svg", "ms": 150 },
+        { "file": "hint-2.svg", "ms": 150 },
+        { "file": "hint-3.svg", "ms": 250 },
+        { "file": "hint-4.svg", "ms": 250 },
+        { "file": "hint-3.svg", "ms": 250 },
+        { "file": "hint-4.svg", "ms": 250 },
+        { "file": "hint-5.svg", "ms": 250 },
+        { "file": "hint-6.svg", "ms": 250 },
+        { "file": "hint-5.svg", "ms": 250 },
+        { "file": "hint-6.svg", "ms": 250 },
+        { "file": "hint-5.svg", "ms": 250 },
+        { "file": "hint-6.svg", "ms": 250 },
+        { "file": "hint-2.svg", "ms": 150 }
+      ],
+      "loop": false,
+      "then": "idle",
+      "motion": "none"
     }
   }
 }

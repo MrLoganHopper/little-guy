@@ -1,0 +1,15 @@
+# Push-to-talk voice (hold L). Installed by setup.bat; optional, Little Guy runs without it.
+# Speech is turned into text on this computer: no account or API key needed.
+# Works on regular (x64) Windows PCs and on Windows on ARM (Snapdragon).
+
+sounddevice>=0.4.6   # microphone (bundles PortAudio)
+numpy>=1.26
+sherpa-onnx>=2.0.4   # speech-to-text engine (Apache-2.0)
+
+# The models (~340 MB) download once into agent/models during setup:
+#   live words while you talk: streaming Zipformer (English)
+#   the final, more accurate text when you let go: Moonshine base (English)
+#
+# Other engines (regular x64 Windows only, not Windows on ARM):
+#   pip install moonshine-voice     ->  "engine": "moonshine"
+#   pip install faster-whisper      ->  "engine": "faster-whisper"

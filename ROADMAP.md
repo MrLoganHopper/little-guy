@@ -110,7 +110,9 @@ The biggest unknown. Nothing else matters if pointing is off.
 - [ ] Return keyboard focus to your app when the chat closes
 - [ ] Automatic step verification (watch UI Automation events instead of pressing Next)
 - [ ] AI-planned multi-step lessons for any "teach me X" without a written tutorial
-- [ ] Voice in/out (double-click is reserved for it)
+- [x] Voice in: hold L to talk (V3, `specs/v3-voice-interaction/`). Still to check on the laptop: spikes S-1/S-2 and TEST_PLAN.md
+- [ ] Voice out: Little Guy reads answers aloud (spec O-11)
+- [ ] Voice follow-ups from the spec: panel on Little Guy's monitor vs your app's (O-2), mic pre-roll (O-3), review-before-send (O-5), cloud engine (O-8), Right Ctrl trigger on by default (O-9)
 - [ ] Act mode: Little Guy clicks for you, with confirmation for every action
 - [ ] Rive or Lottie animations for richer characters
 - [ ] Drag between monitors
